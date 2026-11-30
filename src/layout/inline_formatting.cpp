@@ -1,3 +1,4 @@
+#include "layout/style.hpp"
 #include "tree_node.hpp"
 #include "fragment_types.hpp"
 #include "layout/sizing.hpp"
@@ -46,35 +47,47 @@ namespace tree {
     }
 
     void appendInlineFlow(TreeNode* node, std::vector<InlineFlowItem>& flow) {
+        // skip unseeable participants
+        if (node->getDisplay() == Display::None) {
+            return;
+        }
+
+        // skip out of flow participants
+        if (node->getPosition() == Position::Absolute || node->getPosition() == Position::Fixed) {
+            return;
+        }
+
         for (auto& child : node->children) {
-            if (child->getDisplay() == Display::None) {
+            if (child.get()->getDisplay() == Display::None) {
                 continue;
             }
 
-            if (getText(child.get()).has_value()) {
-                flow.push_back({.kind = InlineFlowKind::Text, .node = child.get()});
-            } else if (child->element->isInline()) {
-                flow.push_back({.kind = InlineFlowKind::Atomic, .node = child.get()});
-            } else if (child->getDisplay() == Display::Inline) {
-                flow.push_back({.kind = InlineFlowKind::Open, .node = child.get()});
-                if (child->children.empty()) {
-                    flow.push_back({.kind = InlineFlowKind::Placeholder, .node = child.get()});
-                } else {
-                    appendInlineFlow(child.get(), flow);
-                }
-                flow.push_back({.kind = InlineFlowKind::Close, .node = child.get()});
-            } else if (child->getPosition() == Position::Absolute || child->getPosition() == Position::Fixed) {
+            if (child.get()->getPosition() == Position::Absolute || child.get()->getPosition() == Position::Fixed) {
                 continue;
-            } else if (node->getDisplay() == Display::Inline) {
-                // in the <open><block><close> case
-                // open and close live on diff lines
-                // but there wasnt a thing for the open placeholder to attach to for edges/reordering
-                // so placeholder fixes this
-                flow.push_back({.kind = InlineFlowKind::Placeholder, .node = node});
-                flow.push_back({.kind = InlineFlowKind::Block, .node = child.get()});
-                flow.push_back({.kind = InlineFlowKind::Placeholder, .node = node});
-            } else {
-                flow.push_back({.kind = InlineFlowKind::Block, .node = child.get()});
+            }
+
+            if (child->getDisplay() == Display::Inline) {
+                if (getText(child.get()).has_value()) {
+                    flow.push_back({.kind = InlineFlowKind::Text, .node = child.get()});
+                }else if (child.get()->element->isReplaced()) {
+                    flow.push_back({.kind = InlineFlowKind::Atomic, .node = child.get()});
+                }else {
+                    flow.push_back({.kind = InlineFlowKind::Open, .node = child.get()});
+                    if (child->children.empty()) {
+                        flow.push_back({.kind = InlineFlowKind::Placeholder, .node = child.get()});
+                    } else {
+                        appendInlineFlow(child.get(), flow);
+                    }
+                    flow.push_back({.kind = InlineFlowKind::Close, .node = child.get()});
+                }
+            }else {
+                if (node->getDisplay() == Display::Inline) {
+                    flow.push_back({.kind = InlineFlowKind::Placeholder, .node = node});
+                    flow.push_back({.kind = InlineFlowKind::Block, .node = child.get()});
+                    flow.push_back({.kind = InlineFlowKind::Placeholder, .node = node});
+                }else {
+                    flow.push_back({.kind = InlineFlowKind::Block, .node = child.get()});
+                }
             }
         }
     }
