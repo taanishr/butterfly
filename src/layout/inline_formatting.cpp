@@ -1213,6 +1213,7 @@ namespace tree {
 
         reorderLineFragments(*context, isLtr);
 
+        // i will clean this part up
         if (sizing.trackIntrinsicWidth && sizing.widthRequest != IntrinsicRequest::None) {
             if (sizing.widthRequest != IntrinsicRequest::Minimum) {
                 InlineSizingInput minimumSizing {
