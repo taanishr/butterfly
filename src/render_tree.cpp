@@ -350,6 +350,11 @@ namespace tree {
 
     // I have a render cache, develop some sort of caching policy that makes these useful
     void RenderTree::update(const FrameInfo& frameInfo, uint64_t frameIndex) {
+        for (const auto& pending : pendingDeletes) {
+            for (auto* node : collectAllNodes(pending.get())) {
+                nodesById.erase(node->id);
+            }
+        }
         pendingDeletes.clear();
 
         bool frameInfoChanged = isFrameInfoChanged(frameInfo);
@@ -599,6 +604,7 @@ namespace tree {
                     for (auto& grandchild : child->children) {
                         moveIntoBox(tree, current, std::move(grandchild));
                     }
+                    tree.nodesById.erase(child->id);
                     child.reset();
                 } else {
                     current = child.get();
@@ -608,6 +614,7 @@ namespace tree {
                     auto box = makeAnonymousBox();
                     box->parent = parent;
                     current = box.get();
+                    tree.nodesById[box->id] = current;
                     std::swap(child, box);
                     moveIntoBox(tree, current, std::move(box));
                 } else {
@@ -618,9 +625,22 @@ namespace tree {
             }
         }
 
-        std::erase_if(parent->children, [](auto& child) {
-            return !child || (child->metadata.anonymous && child->children.empty());
-        });
+        // std::erase_if(parent->children, [](auto& child) {
+        //     return !child || (child->metadata.anonymous && child->children.empty());
+        // });
+
+        for (auto it = parent->children.begin(); it != parent->children.end();) {
+            auto& child = *it;
+            if (!child) {
+                it = parent->children.erase(it);
+            } else if (child->metadata.anonymous && child->children.empty()) {
+                tree.nodesById.erase(child->id);
+                it = parent->children.erase(it);
+            } else {
+                ++it;
+            }
+        }
+
 
         for (auto& child : parent->children) {
             if (!child->metadata.anonymous) {
@@ -662,6 +682,7 @@ namespace tree {
                 grandchild->parent = parent;
                 children.push_back(std::move(grandchild));
             }
+            tree.nodesById.erase(child->id);
         }
 
         parent->children = std::move(children);

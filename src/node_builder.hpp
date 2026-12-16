@@ -1001,6 +1001,7 @@ namespace elements {
             );
 
             this->node = n.get();
+            this->renderTree.nodesById[n->id] = n.get();
 
             root->attach_child(std::move(n));
             this->renderTree.markDirty(root, Base::layoutDirtyBits() | DirtyBits::PaintOrder);

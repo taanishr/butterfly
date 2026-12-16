@@ -195,34 +195,33 @@ void AppDelegate::applicationWillFinishLaunching(NS::Notification* notification)
     app->setActivationPolicy(NS::ActivationPolicyRegular);
 }
 
-// we have dangling pointers here (i.e. if a node gets removed; this can point to a nonexistent node)
-// we're going to need to strengthen this in the future
-void AppDelegate::setFocused(tree::TreeNode* node) {
-    if (focused == node) {
+void AppDelegate::setFocused(uint64_t nodeId) {
+    if (focused == nodeId) {
         return;
     }
 
-    auto* oldFocused = focused;
-    focused = node;
+    auto& nodes = viewDelegate->renderer->rootTree.nodesById;
+    const auto oldFocused = focused;
+    focused = nodeId;
 
-    if (oldFocused) {
+    if (oldFocused && nodes.contains(*oldFocused)) {
         Event blur;
         blur.type = EventType::Blur;
         blur.payload = FocusPayload{};
         if (inspector) {
             inspector->observe(blur);
         }
-        oldFocused->dispatch(blur);
+        nodes.at(*oldFocused)->dispatch(blur);
     }
 
-    if (focused) {
+    if (nodes.contains(nodeId)) {
         Event focus;
         focus.type = EventType::Focus;
         focus.payload = FocusPayload{};
         if (inspector) {
             inspector->observe(focus);
         }
-        focused->dispatch(focus);
+        nodes.at(nodeId)->dispatch(focus);
     }
 }
 
@@ -294,8 +293,9 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             this->inspector->observe(e);
         }
 
-        if (this->focused) {
-            this->focused->dispatch(e);
+        auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
+        if (this->focused && nodes.contains(*this->focused)) {
+            nodes.at(*this->focused)->dispatch(e);
         }
     };
 
@@ -311,16 +311,17 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             this->inspector->observe(e);
         }
 
-        if (this->focused) {
-            this->focused->dispatch(e);
+        auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
+        if (this->focused && nodes.contains(*this->focused)) {
+            nodes.at(*this->focused)->dispatch(e);
         }
     };
-    
+
     hs.mouseDownHandler = [this](float x, float y, MouseButton button, Modifiers modifiers){
         simd_float2 testPoint{0.0f, 0.0f};
         auto* htnode = this->hitTest(x, y, testPoint);
         if (!htnode) {
-            this->mouseDownTarget = nullptr;
+            this->mouseDownTarget.reset();
             return;
         }
 
@@ -336,8 +337,8 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             this->inspector->observe(e);
         }
         
-        this->mouseDownTarget = htnode;
-        this->setFocused(htnode);
+        this->mouseDownTarget = htnode->id;
+        this->setFocused(htnode->id);
         htnode->dispatch(e);
     };
 
@@ -345,7 +346,7 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
         simd_float2 testPoint{0.0f, 0.0f};
         auto* htnode = this->hitTest(x, y, testPoint);
         if (!htnode) {
-            this->mouseDownTarget = nullptr;
+            this->mouseDownTarget.reset();
             return;
         }
 
@@ -365,7 +366,7 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
 
         htnode->dispatch(e);
 
-        if (this->mouseDownTarget == htnode) {
+        if (this->mouseDownTarget == htnode->id) {
             Event click;
             click.type = EventType::Click;
             click.payload = payload;
@@ -375,7 +376,7 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             htnode->dispatch(click);
         }
 
-        this->mouseDownTarget = nullptr;
+        this->mouseDownTarget.reset();
     };
 
     hs.mouseMovedHandler = [this](float x, float y, Modifiers modifiers){
@@ -388,37 +389,44 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             .modifiers = modifiers
         };
 
-        if (this->hovered != htnode) {
-            if (this->hovered) {
+        std::optional<uint64_t> hitId;
+        if (htnode) {
+            hitId = htnode->id;
+        }
+
+        if (this->hovered != hitId) {
+            auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
+            if (this->hovered && nodes.contains(*this->hovered)) {
                 Event leave;
                 leave.type = EventType::MouseLeave;
                 leave.payload = payload;
-                this->hovered->dispatch(leave);
+                nodes.at(*this->hovered)->dispatch(leave);
             }
 
-            this->hovered = htnode;
+            this->hovered = hitId;
 
-            if (this->hovered) {
+            if (htnode) {
                 Event enter;
                 enter.type = EventType::MouseEnter;
                 enter.payload = payload;
-                this->hovered->dispatch(enter);
+                htnode->dispatch(enter);
             }
         }
 
-        if (this->hovered) {
+        if (htnode) {
             Event move;
             move.type = EventType::MouseMove;
             move.payload = payload;
             if (this->inspector) {
                 this->inspector->observe(move);
             }
-            this->hovered->dispatch(move);
+            htnode->dispatch(move);
         }
     };
 
     hs.mouseDraggedHandler = [this](float x, float y, MouseButton button, Modifiers modifiers){
-        if (!this->mouseDownTarget) {
+        auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
+        if (!this->mouseDownTarget || !nodes.contains(*this->mouseDownTarget)) {
             return;
         }
 
@@ -437,7 +445,7 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             this->inspector->observe(e);
         }
 
-        this->mouseDownTarget->dispatch(e);
+        nodes.at(*this->mouseDownTarget)->dispatch(e);
     };
 
     hs.scrollWheelHandler = [this](float dx, float dy, float x, float y, Modifiers modifiers) {

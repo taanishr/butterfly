@@ -56,15 +56,15 @@ public:
     void applicationWillFinishLaunching(NS::Notification* notification) override;
     void applicationDidFinishLaunching(NS::Notification* notification) override;
     bool applicationShouldTerminateAfterLastWindowClosed(NS::Application* sender) override;
-    void setFocused(tree::TreeNode* node);
+    void setFocused(uint64_t nodeId);
     tree::TreeNode* hitTest(float x, float y, simd_float2& testPoint);
-    
+
     NS::Window* window;
     MTK::View* view;
     MTL::Device* device;
-    tree::TreeNode* focused = nullptr;
-    tree::TreeNode* hovered = nullptr;
-    tree::TreeNode* mouseDownTarget = nullptr;
+    std::optional<uint64_t> focused;
+    std::optional<uint64_t> hovered;
+    std::optional<uint64_t> mouseDownTarget;
     std::optional<Inspector::Inspector> inspector;
     std::unique_ptr<MTKViewDelegate> viewDelegate;
 };

@@ -22,6 +22,7 @@ namespace tree {
             requires ProcessorType<P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>
         TreeNode* createRoot(UIContext& ctx, E elem, P& processor) {
             elementTree = std::make_unique<TreeNode>(ctx, std::move(elem), processor);
+            nodesById[elementTree->id] = elementTree.get();
             return elementTree.get();
         }
         
@@ -74,6 +75,7 @@ namespace tree {
         );
 
         animation::AnimationManager animationManager;
+        std::unordered_map<uint64_t, TreeNode*> nodesById;
     private:
         bool isFrameInfoChanged(const FrameInfo& frameInfo) const;
         ConstraintsKey makeConstraintsKey(const Constraints& constraints) const;
@@ -97,7 +99,7 @@ namespace tree {
         std::vector<TreeNode*> renderOrderCache;
 
 
-        Constraints rootConstraints; 
+        Constraints rootConstraints;
         simd_float2 rootCursor;
         std::unordered_map<ChainID, CollapsedChain> collapsedChainMap;
         ChainID nextChainId = 0;

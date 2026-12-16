@@ -313,6 +313,7 @@ namespace tree {
         bool establishesContext;
     };
 
+    std::vector<TreeNode*> collectAllNodes(TreeNode* root);
     void assignPaintOrderIndices(TreeNode* node, uint64_t& index);
     void collectInFlowMembers(TreeNode* node, PaintLayer layer, std::vector<StackingMember>& members, std::vector<TreeNode*>& deferred);
     void collectStackingMembers(TreeNode* node, PaintLayer layer, std::vector<StackingMember>& members);
