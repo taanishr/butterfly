@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <array>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <expected>
@@ -40,9 +41,11 @@ namespace messages {
     struct Log {
         void append(Message&& message);
         std::deque<Message> drain();
+        void wait();
 
         std::deque<Message> messages;
         std::mutex mutex;
+        std::condition_variable ready;
     };
 
     struct Socket {

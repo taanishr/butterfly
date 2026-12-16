@@ -8,6 +8,14 @@ namespace messages {
     void Log::append(Message&& message) {
         std::lock_guard lock{mutex};
         messages.push_back(std::move(message));
+        ready.notify_one();
+    }
+
+    void Log::wait() {
+        std::unique_lock lock{mutex};
+        while (messages.empty()) {
+            ready.wait(lock);
+        }
     }
 
     std::deque<Message> Log::drain() {
