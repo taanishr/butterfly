@@ -25,6 +25,13 @@ enum class IdTag : uint8_t {
     Unknown,
 };
 
+enum class OperandTag : uint8_t {
+    Integer,
+    Float,
+    Size,
+    String,
+};
+
 enum class Property : uint16_t {
     Position,
     Display,
@@ -103,6 +110,7 @@ enum class Property : uint16_t {
     WhiteSpace,
     WordBreak,
     Text,
+    Source,
     AnimateWidth,
     AnimateHeight,
     AnimateTranslate,

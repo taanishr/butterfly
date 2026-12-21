@@ -96,6 +96,7 @@ namespace elements {
         virtual bool isReplaced() const {
             return false;
         }
+        virtual void setSource(const std::string& path) {}
         virtual bool preciseHitTest(simd_float2 point, const LayoutState& layout, const std::any& finalized) {
             return true;
         }
@@ -161,6 +162,12 @@ namespace elements {
                 return element.isInline();
             }
             return false;
+        }
+
+        void setSource(const std::string& path) override {
+            if constexpr (requires(E& value) { value.getDescriptor().path = path; }) {
+                element.getDescriptor().path = path;
+            }
         }
 
         bool isReplaced() const override {

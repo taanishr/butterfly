@@ -518,6 +518,12 @@ namespace tree {
     }
 
     template <>
+    inline void apply<Property::Source>(RenderTree& tree, TreeNode& node, std::string path) {
+        node.element->setSource(path);
+        tree.markDirty(&node, layoutDirtyBits());
+    }
+
+    template <>
     inline void apply<Property::AnimateWidth>(RenderTree& tree, TreeNode& node, Size target, double duration, animation::Easing easing, std::optional<Size> from) {
         auto& manager = tree.animationManager;
         auto& slot = node.animations[animation::Animatable::Width];

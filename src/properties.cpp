@@ -365,6 +365,10 @@ namespace tree {
                 apply<Property::Text>(tree, node, std::get<std::string>(operands[0]));
                 break;
             }
+            case Property::Source: {
+                apply<Property::Source>(tree, node, std::get<std::string>(operands[0]));
+                break;
+            }
             case Property::AnimateWidth: {
                 std::optional<Size> from;
                 if (operands.size() > 3) {
@@ -788,6 +792,10 @@ namespace tree {
             }
             case Property::Text: {
                 apply<Property::Text>(tree, node, std::string{});
+                break;
+            }
+            case Property::Source: {
+                apply<Property::Source>(tree, node, std::string{});
                 break;
             }
             case Property::AnimateWidth: {
