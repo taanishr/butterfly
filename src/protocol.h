@@ -109,5 +109,4 @@ enum class Property : uint16_t {
     AnimateOpacity,
     AnimateBackgroundColor,
     AnimateColor,
-    Count,
 };
