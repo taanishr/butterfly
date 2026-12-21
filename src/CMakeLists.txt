@@ -51,6 +51,7 @@ set(GUI_SOURCES
     index.cpp
     instrumentation.cpp
     inspector.cpp
+    interpreter.cpp
     layout/block.cpp
     layout/flex.cpp
     layout/grid.cpp
@@ -67,6 +68,7 @@ set(GUI_SOURCES
     primitives/image.cpp
     primitives/svg.cpp
     primitives/text.cpp
+    properties.cpp
     render_tree.cpp
     renderer.cpp
     sdf_helpers.cpp
