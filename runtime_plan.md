@@ -15,20 +15,23 @@
    - Ops: Create (element type, local id), SetProperty, Unset, Append(parent, child), Insert(position, child), Remove, Read, Stop.
    - A node id is a `uint8_t` tag (known or local) followed by a `uint64_t`.
    - GUI → runtime: acks (a create's carries its node id, a read's carries the value) and events.
-   - `Property` gets a `Count` entry at the end, and its values run from 0 with no gaps.
-2. **Property fields.**
-   - One `Field<P>` specialization per `Property` value, holding the field, its default, its dirty bits, and an optional custom apply.
-   - Properties without a plain field (`Text`, `Animate*`, `aspectRatio`, grouped fields like `border.width`) get an empty specialization with a custom apply.
-   - `SharedDescriptor` inherits every `Field<P>` through `make_index_sequence<Count>`, and its own field declarations are removed.
-   - When reflection lands, the specializations can be dropped and only the fields kept.
-3. **Operation.** The decoded form of each write op, with `Known` or `Unknown` node ids. Decide how SetProperty holds its value: raw bytes, or a typed value.
-4. **Serialization and deserialization.** Encode and decode are written once per value type. Property values go through `Field<P>`, using a table built from the same index sequence.
+2. **Property specializations.**
+   - `SharedDescriptor` stays as it is. Properties are separate from it.
+   - One `apply<Property::X>` specialization per property, next to the interpreter. It changes whatever the property affects (one field, several, or something on the node such as `zIndex` or `animations`) and marks its dirty bits.
+   - One plain `switch` on `Property` picks the specialization. `-Wswitch` flags a missing property.
+   - `apply` takes the property's real type (`Size` for width, `std::optional<...>` only where the property can be empty, such as `color`, `zIndex` or an animation's `from`).
+   - The `switch` case turns the operation's operands into those arguments.
+   - Unset calls the same specialization with the default from `SharedDescriptor{}`.
+3. **Operation.** The decoded form of each write op, with `Known` or `Unknown` node ids.
+   - SetProperty holds the node, the property and a `std::vector<Operand>`.
+   - `Operand` is `std::variant<int64_t, double, Size, std::string>`. It stays at these four however many properties are added. Enums are integers, a color is four doubles, grid tracks are a list of `Size`s.
+4. **Serialization and deserialization.** Encode and decode are written once per operand type. The message thread does all the decoding, so `update` never sees bytes.
 5. **Element cleanup.**
    - Remove `isInline()`, and use `isReplaced()` at the bidi call site.
    - Add `isLeaf()` to `ElementBase`, implemented from `LeafElement<E>`.
 6. **Interpreter.** A `RenderTree` function called only from `update`. It replaces NodeBuilder's mutation code.
    - Create builds the element for its type, registers the node in `nodesById`, and holds it until it's appended.
-   - SetProperty and Unset go through the `Field<P>` table, which assigns the field and marks its dirty bits, or calls the custom apply.
+   - SetProperty and Unset go through the `switch` from step 2.
    - Append, Insert and Remove change `children`, the way NodeBuilder and `removeNode` do today.
    - Local ids are resolved through a hashmap from local id to node id, built while applying the batch.
    - Runtime checks: text against box properties through `getText`, and `isLeaf()` for Append and Insert. A failed check skips the operation and is reported in the ack.
