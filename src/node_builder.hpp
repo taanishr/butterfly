@@ -558,6 +558,10 @@ namespace elements {
 
         Derived& cornerRadius(Size radius) requires (!HasText<typename E::DescriptorType>) {
             node->shared.cornerRadius = radius;
+            node->shared.cornerRadiusTopLeft = radius;
+            node->shared.cornerRadiusTopRight = radius;
+            node->shared.cornerRadiusBottomRight = radius;
+            node->shared.cornerRadiusBottomLeft = radius;
             markDirty(DirtyBits::PostLayout);
             return self();
         }
@@ -800,6 +804,10 @@ namespace elements {
 
         Derived& margin(Size margin) requires (!HasText<typename E::DescriptorType>) {
             node->shared.margin = margin;
+            node->shared.marginTop = margin;
+            node->shared.marginRight = margin;
+            node->shared.marginBottom = margin;
+            node->shared.marginLeft = margin;
             markDirty(layoutDirtyBits());
             return self();
         }

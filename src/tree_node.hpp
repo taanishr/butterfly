@@ -82,6 +82,16 @@ namespace tree {
             DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
     }
 
+    constexpr DirtyBits layoutDirtyBits() {
+        return DirtyBits::Measure | DirtyBits::Atomize | DirtyBits::Layout |
+            DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+    }
+
+    constexpr DirtyBits textDirtyBits() {
+        return DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::PostLayout |
+            DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
+    }
+
     struct ConstraintsKey {
         std::size_t value{};
 
