@@ -1,0 +1,55 @@
+#pragma once
+
+#include "layout/sizing.hpp"
+#include "protocol.h"
+#include <cstdint>
+#include <string>
+#include <variant>
+#include <vector>
+
+namespace operations {
+    // global id; used to reference items across batches once set by the gui thread
+    struct Known {
+        uint64_t id;
+    };
+
+    // local id; used to reference items in the same batch
+    struct Unknown {
+        uint64_t id;
+    };
+
+    using NodeID = std::variant<Known, Unknown>;
+    using Operand = std::variant<int64_t, double, style::Size, std::string>;
+
+    struct Create {
+        ElementKind kind;
+        Unknown local;
+    };
+
+    struct SetProperty {
+        NodeID node;
+        Property property;
+        std::vector<Operand> operands;
+    };
+
+    struct Unset {
+        NodeID node;
+        Property property;
+    };
+
+    struct Append {
+        NodeID parent;
+        NodeID child;
+    };
+
+    struct Insert {
+        NodeID position;
+        NodeID child;
+    };
+
+    struct Remove {
+        NodeID node;
+    };
+
+    using Operation = std::variant<Create, SetProperty, Unset, Append, Insert, Remove>;
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "operation.hpp"
 #include "primitives/text.hpp"
 #include "protocol.h"
 #include "render_tree.hpp"
@@ -589,4 +590,7 @@ namespace tree {
 
         apply<Property::Color>(tree, node, std::optional<simd_float4>{target});
     }
+
+    void setProperty(RenderTree& tree, TreeNode& node, Property property, const std::vector<operations::Operand>& operands);
+    void unsetProperty(RenderTree& tree, TreeNode& node, Property property);
 }
