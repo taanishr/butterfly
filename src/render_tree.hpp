@@ -76,6 +76,7 @@ namespace tree {
 
         animation::AnimationManager animationManager;
         std::unordered_map<uint64_t, TreeNode*> nodesById;
+        std::unordered_map<uint64_t, std::unique_ptr<TreeNode>> detachedNodes;
     private:
         bool isFrameInfoChanged(const FrameInfo& frameInfo) const;
         ConstraintsKey makeConstraintsKey(const Constraints& constraints) const;
@@ -110,4 +111,6 @@ namespace tree {
         std::unordered_map<ConstraintsKey, layout::LayoutResult> layoutCache;
         std::unordered_map<size_t, SizeResult> sizeCache;
     };
+
+    void dissolveAnonymousBoxes(RenderTree& tree, TreeNode* parent);
 }

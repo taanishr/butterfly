@@ -51,6 +51,7 @@ set(GUI_SOURCES
     index.cpp
     instrumentation.cpp
     inspector.cpp
+    interpreter.cpp
     layout/block.cpp
     layout/flex.cpp
     layout/grid.cpp

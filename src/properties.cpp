@@ -491,7 +491,11 @@ namespace tree {
                 break;
             }
             case Property::Display: {
-                apply<Property::Display>(tree, node, defaults.display);
+                if (node.element->isInline()) {
+                    apply<Property::Display>(tree, node, Display::Inline);
+                } else {
+                    apply<Property::Display>(tree, node, defaults.display);
+                }
                 break;
             }
             case Property::Width: {
