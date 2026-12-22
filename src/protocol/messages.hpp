@@ -1,6 +1,6 @@
 #pragma once
 
-#include "layout/sizing.hpp"
+#include "common/size.hpp"
 #include "protocol.hpp"
 #include <cstdint>
 #include <string>
