@@ -371,6 +371,7 @@ void bf_unset(BFRuntime* runtime, BFNodeId node, BFPropertyId property);
 void bf_append(BFRuntime* runtime, BFNodeId parent, BFNodeId child);
 void bf_insert(BFRuntime* runtime, BFNodeId position, BFNodeId child);
 void bf_remove(BFRuntime* runtime, BFNodeId node);
+void bf_listen(BFRuntime* runtime, BFNodeId node, BFEventType type);
 // return's ptrs are valid until next bf_publish_writes
 BFCreatedIds bf_publish_writes(BFRuntime* runtime);
 // return's ptrs are valid until next bf_read

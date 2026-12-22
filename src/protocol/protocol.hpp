@@ -17,6 +17,7 @@ enum class WriteTag : uint8_t {
     Append,
     Insert,
     Remove,
+    Listen,
 };
 
 enum class AckTag : uint8_t {

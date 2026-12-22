@@ -210,6 +210,10 @@ void bf_remove(BFRuntime* runtime, BFNodeId node) {
     runtime->pendingWrites.push_back(messages::Remove{toCpp(node)});
 }
 
+void bf_listen(BFRuntime* runtime, BFNodeId node, BFEventType type) {
+    runtime->pendingWrites.push_back(messages::Listen{toCpp(node), static_cast<gui::EventType>(type)});
+}
+
 BFCreatedIds bf_publish_writes(BFRuntime* runtime) {
     runtime->createdIds.clear();
     runtime->nextLocalId = 0;

@@ -196,14 +196,23 @@ void AppDelegate::applicationWillFinishLaunching(NS::Notification* notification)
 
 void AppDelegate::sendEvent(const tree::TreeNode* target, EventType type, gui::EventPayload payload) {
     std::vector<messages::Known> candidates;
+    std::vector<messages::Known> listening;
     for (const auto* node = target; node; node = node->parent) {
         candidates.push_back({node->id});
+        if (node->listeners.contains(type)) {
+            listening.push_back({node->id});
+        }
     }
 
-    const messages::Event event{type, std::move(candidates), payload};
+    messages::Event event{type, std::move(candidates), payload};
     if (inspector) {
         inspector->observe(event);
     }
+
+    if (listening.empty()) {
+        return;
+    }
+    event.candidates = std::move(listening);
     transport::append(connections, eventConnection, messages::frame(0, event));
 }
 

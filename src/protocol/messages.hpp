@@ -52,6 +52,11 @@ namespace messages {
         NodeID node;
     };
 
+    struct Listen {
+        NodeID node;
+        gui::EventType type;
+    };
+
     struct Read {
         NodeID node;
         Property property;
@@ -79,7 +84,7 @@ namespace messages {
         gui::EventPayload payload;
     };
 
-    using Write = std::variant<Create, SetProperty, Unset, Append, Insert, Remove>;
+    using Write = std::variant<Create, SetProperty, Unset, Append, Insert, Remove, Listen>;
     using Ack = std::variant<Created, Value, Applied, Failed>;
     using Message = std::variant<Write, Read, EOS, Ack, Event>;
 }

@@ -23,6 +23,7 @@ namespace gui {
 
         template <typename Handler>
         Derived& addEventListener(EventType type, Handler handler) {
+            bf_listen(currentRuntime->connection, node->id, static_cast<BFEventType>(type));
             node->handlers[type].push_back([handler = std::move(handler)](const std::shared_ptr<Node>& target, Event& event) mutable {
                 Derived builder{target};
                 handler(builder, event);

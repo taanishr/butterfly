@@ -2,7 +2,9 @@
 
 #include "element.hpp"
 #include "animation.hpp"
+#include "common/events.hpp"
 #include <array>
+#include <unordered_set>
 
 namespace tree {
     struct RenderTree;
@@ -236,6 +238,7 @@ namespace tree {
         uint64_t paintPreorderIndex;
         uint64_t paintPostorderIndex;
         bool pendingDelete{false};
+        std::unordered_set<gui::EventType> listeners;
 
         std::optional<Atomized> atomized;
         std::optional<PreLayoutResult> preLayout;

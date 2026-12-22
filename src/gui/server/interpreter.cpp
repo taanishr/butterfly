@@ -140,6 +140,10 @@ namespace tree {
                     tree.removeNode(findNode(tree, createdIds, op.node));
                     return {};
                 },
+                [&](const messages::Listen& op) -> WriteResult {
+                    findNode(tree, createdIds, op.node)->listeners.insert(op.type);
+                    return {};
+                },
             }, write));
         }
 

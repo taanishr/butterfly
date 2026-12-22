@@ -90,6 +90,11 @@ namespace serialization {
                 write(bytes, WriteTag::Remove);
                 serialize(bytes, op.node);
             },
+            [&](const messages::Listen& op) {
+                write(bytes, WriteTag::Listen);
+                serialize(bytes, op.node);
+                write(bytes, op.type);
+            },
         }, operation);
     }
 
@@ -336,6 +341,22 @@ namespace serialization {
                 }
 
                 return messages::Insert{*position, *child};
+            }
+            case WriteTag::Listen: {
+                const auto node = deserializeNodeID(bytes);
+                if (!node) {
+                    return std::unexpected{node.error()};
+                }
+
+                const auto type = read<gui::EventType>(bytes);
+                if (!type) {
+                    return std::unexpected{type.error()};
+                }
+                if (*type > gui::EventType::ScrollWheel) {
+                    return std::unexpected{DeserializationFailure::InvalidValue};
+                }
+
+                return messages::Listen{*node, *type};
             }
             case WriteTag::Remove: {
                 const auto node = deserializeNodeID(bytes);
