@@ -1,4 +1,4 @@
-add_executable(example settings.cpp)
+add_executable(example drag.cpp)
 target_link_libraries(example PRIVATE butterfly_cpp)
 set_target_properties(example PROPERTIES
     CXX_EXTENSIONS NO
