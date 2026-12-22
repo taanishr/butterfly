@@ -119,7 +119,7 @@ build() {
     cmake --build --preset "$PRESET"
 }
 
-binary="$ROOT_DIR/build/$PRESET/gui"
+binary="$ROOT_DIR/build/$PRESET/example"
 
 case "$COMMAND" in
     build|xcode)

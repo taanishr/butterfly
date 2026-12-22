@@ -1,1076 +1,832 @@
 #pragma once
 
-#include "gui/tree/tree_node.hpp"
-#include "gui/primitives/div.hpp"
-#include "gui/input/events.hpp"
-#include "gui/text/fonts.hpp"
-#include "gui/rendering/renderer.hpp"
-#include "gui/primitives/image.hpp"
-#include "gui/primitives/svg.hpp"
-#include "gui/primitives/text.hpp"
-#include "gui/layout/layout.hpp"
-#include <algorithm>
+#include "runtime.hpp"
+#include "types.hpp"
 #include <cstdint>
-#include <memory>
-#include <print>
-#include <source_location>
-#include "gui/context/context_manager.hpp"
-#include "gui/rendering/simd_helpers.hpp"
+#include <optional>
+#include <simd/simd.h>
+#include <string>
+#include <type_traits>
+#include <vector>
 
-namespace elements {
-    using gui::ContextManager;
-    using gui::Event;
-    using gui::EventType;
-    using gui::UIContext;
-    using style::AlignContent;
-    using style::AlignItems;
-    using style::AlignSelf;
-    using style::BorderStyle;
-    using style::Display;
-    using style::FlexDirection;
-    using style::FlexWrap;
-    using style::GridPlacement;
-    using style::JustifyContent;
-    using style::JustifyItems;
-    using style::JustifySelf;
-    using style::Overflow;
-    using style::PointerEvents;
-    using style::Position;
-    using style::Size;
-    using style::TextOverflow;
-    using style::TextAlign;
-    using style::WhiteSpace;
-    using style::WordBreak;
-    using tree::RenderTree;
-    using tree::DirtyBits;
-    using tree::TreeNode;
+namespace gui {
+    template <typename Derived>
+    struct NodeBuilder {
+        std::shared_ptr<Node> node;
 
-    // Element-specific concepts (only for properties that vary by element type)
-    template<typename T>
-    concept HasText = requires { std::declval<T&>().text; };
+        void remove() {
+            bf_remove(currentRuntime->connection, node->id);
+        }
 
-    template<typename E>
-    concept LeafElement = requires { requires E::isLeaf; };
-
-    template <typename Derived, ElementType E, typename P>
-        requires ProcessorType<P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>
-    struct NodeMutation {
     protected:
-        RenderTree& renderTree;
-        TreeNode* node;
-
-    public:
-        NodeMutation(RenderTree& tree, TreeNode* node):
-            renderTree{tree},
-            node{node}
-        {}
-
-        void markDirty(DirtyBits bits, std::source_location source = std::source_location::current()) {
-            renderTree.markDirty(node, bits, source);
+        static BFOperand operand(int64_t value) {
+            return {.tag = BF_OPERAND_INTEGER, .integer = value};
         }
 
-        void remove(std::source_location source = std::source_location::current()) {
-            renderTree.removeNode(node, source);
+        static BFOperand operand(double value) {
+            return {.tag = BF_OPERAND_FLOAT, .floating = value};
         }
 
-        static constexpr DirtyBits layoutDirtyBits() {
-            return DirtyBits::Measure | DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+        static BFOperand operand(Size value) {
+            return {.tag = BF_OPERAND_SIZE, .size = {value.value, static_cast<BFUnit>(value.unit)}};
         }
 
-        static constexpr DirtyBits textDirtyBits() {
-            return DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
+        static BFOperand operand(const std::string& value) {
+            return {.tag = BF_OPERAND_STRING, .string = value.c_str()};
         }
-        Derived& self() {
+
+        template <typename Enum>
+            requires std::is_enum_v<Enum>
+        static BFOperand operand(Enum value) {
+            return operand(static_cast<int64_t>(value));
+        }
+
+        template <typename... Values>
+        Derived& set(BFPropertyId property, const Values&... values) {
+            const BFOperand operands[]{operand(values)...};
+            bf_set_property(currentRuntime->connection, node->id, property, operands, sizeof...(values));
             return static_cast<Derived&>(*this);
         }
 
-        const Derived& self() const {
-            return static_cast<const Derived&>(*this);
+        Derived& unset(BFPropertyId property) {
+            bf_unset(currentRuntime->connection, node->id, property);
+            return static_cast<Derived&>(*this);
         }
 
-        Position position() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.position;
-        }
-
-        Derived& position(Position position) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.position = position;
-            markDirty(layoutDirtyBits() | DirtyBits::PaintOrder);
-            return self();
-        }
-
-        Display display() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.display;
-        }
-
-        Derived& display(Display display) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.display = display;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Size width() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.width;
-        }
-
-        Derived& width(Size width) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.width = width;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Derived& animateWidth(Size target, double duration, animation::Easing easing = animation::Easing::Linear, std::optional<Size> from = std::nullopt) requires (!HasText<typename E::DescriptorType>) {
-            auto& manager = renderTree.animationManager;
-            auto& slot = node->animations[animation::Animatable::Width];
-            Size initial = from.value_or(manager.width(slot, node->getWidth()));
-
-            if (initial.unit == target.unit) {
-                slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
-            } else {
-                slot.reset();
+        template <typename T>
+        std::optional<T> get(BFPropertyId property) const {
+            if (node->id.tag == BF_NODE_UNKNOWN) {
+                return std::nullopt;
             }
 
-            return width(target);
-        }
-
-        Size minWidth() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.minWidth;
-        }
-
-        Derived& minWidth(Size width) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.minWidth = width;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        std::optional<Size> maxWidth() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.maxWidth;
-        }
-
-        Derived& maxWidth(Size width) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.maxWidth = width;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Size height() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.height;
-        }
-
-        Derived& height(Size height) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.height = height;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Derived& animateHeight(Size target, double duration, animation::Easing easing = animation::Easing::Linear, std::optional<Size> from = std::nullopt) requires (!HasText<typename E::DescriptorType>) {
-            auto& manager = renderTree.animationManager;
-            auto& slot = node->animations[animation::Animatable::Height];
-            Size initial = from.value_or(manager.height(slot, node->getHeight()));
-
-            if (initial.unit == target.unit) {
-                slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
-            } else {
-                slot.reset();
+            const auto [operands, count] = bf_read(currentRuntime->connection, node->id.id, property);
+            if (count == 0) {
+                return std::nullopt;
             }
 
-            return height(target);
+            if constexpr (std::is_same_v<T, Size>) {
+                return Size{operands[0].size.value, static_cast<Unit>(operands[0].size.unit)};
+            } else if constexpr (std::is_same_v<T, std::string>) {
+                return std::string{operands[0].string};
+            } else if constexpr (std::is_same_v<T, float>) {
+                return static_cast<float>(operands[0].floating);
+            } else if constexpr (std::is_same_v<T, simd_float2>) {
+                return simd_make_float2(operands[0].floating, operands[1].floating);
+            } else if constexpr (std::is_same_v<T, simd_float4>) {
+                return simd_make_float4(operands[0].floating, operands[1].floating, operands[2].floating, operands[3].floating);
+            } else if constexpr (std::is_same_v<T, simd_float3x3>) {
+                return simd_matrix(
+                    simd_make_float3(operands[0].floating, operands[1].floating, operands[2].floating),
+                    simd_make_float3(operands[3].floating, operands[4].floating, operands[5].floating),
+                    simd_make_float3(operands[6].floating, operands[7].floating, operands[8].floating)
+                );
+            } else if constexpr (std::is_same_v<T, TextOverflow>) {
+                return TextOverflow{static_cast<TextOverflow::Mode>(operands[0].integer), operands[1].string};
+            } else if constexpr (std::is_same_v<T, std::vector<Size>>) {
+                std::vector<Size> sizes;
+                for (size_t i = 0; i < count; ++i) {
+                    sizes.push_back({operands[i].size.value, static_cast<Unit>(operands[i].size.unit)});
+                }
+                return sizes;
+            } else if constexpr (std::is_same_v<T, std::pair<int, int>>) {
+                return std::pair{static_cast<int>(operands[0].integer), static_cast<int>(operands[1].integer)};
+            } else {
+                return static_cast<T>(operands[0].integer);
+            }
+        }
+    };
+
+    template <typename Derived>
+    struct StyledNodeBuilder : NodeBuilder<Derived> {
+        Derived& position(Position position) {
+            return this->set(BF_PROPERTY_POSITION, position);
         }
 
-        Derived& aspectRatio(float width, float height = 1.0f) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.aspectRatio =
-                width > 0.0f && height > 0.0f
-                    ? std::optional<float>{width / height}
-                    : std::nullopt;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& display(Display display) {
+            return this->set(BF_PROPERTY_DISPLAY, display);
         }
 
-        Size minHeight() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.minHeight;
+        Derived& width(Size width) {
+            return this->set(BF_PROPERTY_WIDTH, width);
         }
 
-        Derived& minHeight(Size height) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.minHeight = height;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& animateWidth(Size target, double duration, Easing easing = Easing::Linear, std::optional<Size> from = std::nullopt) {
+            if (from) {
+                return this->set(BF_PROPERTY_ANIMATE_WIDTH, target, duration, easing, *from);
+            }
+            return this->set(BF_PROPERTY_ANIMATE_WIDTH, target, duration, easing);
         }
 
-        std::optional<Size> maxHeight() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.maxHeight;
+        Derived& minWidth(Size width) {
+            return this->set(BF_PROPERTY_MIN_WIDTH, width);
         }
 
-        Derived& maxHeight(Size height) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.maxHeight = height;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& maxWidth(Size width) {
+            return this->set(BF_PROPERTY_MAX_WIDTH, width);
         }
 
-        std::optional<Size> top() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.top;
+        Derived& height(Size height) {
+            return this->set(BF_PROPERTY_HEIGHT, height);
         }
 
-        Derived& top(Size top) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.top = top;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& animateHeight(Size target, double duration, Easing easing = Easing::Linear, std::optional<Size> from = std::nullopt) {
+            if (from) {
+                return this->set(BF_PROPERTY_ANIMATE_HEIGHT, target, duration, easing, *from);
+            }
+            return this->set(BF_PROPERTY_ANIMATE_HEIGHT, target, duration, easing);
         }
 
-        std::optional<Size> right() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.right;
+        Derived& minHeight(Size height) {
+            return this->set(BF_PROPERTY_MIN_HEIGHT, height);
         }
 
-        Derived& right(Size right) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.right = right;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& maxHeight(Size height) {
+            return this->set(BF_PROPERTY_MAX_HEIGHT, height);
         }
 
-        std::optional<Size> bottom() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.bottom;
+        Derived& aspectRatio(float width, float height = 1.0f) {
+            return this->set(BF_PROPERTY_ASPECT_RATIO, width, height);
         }
 
-        Derived& bottom(Size bottom) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.bottom = bottom;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& top(Size top) {
+            return this->set(BF_PROPERTY_TOP, top);
         }
 
-        std::optional<Size> left() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.left;
+        Derived& right(Size right) {
+            return this->set(BF_PROPERTY_RIGHT, right);
         }
 
-        Derived& left(Size left) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.left = left;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& bottom(Size bottom) {
+            return this->set(BF_PROPERTY_BOTTOM, bottom);
         }
 
-        FlexDirection flexDirection() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.flexDirection;
+        Derived& left(Size left) {
+            return this->set(BF_PROPERTY_LEFT, left);
         }
 
-        Derived& flexDirection(FlexDirection direction) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.flexDirection = direction;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& flexDirection(FlexDirection direction) {
+            return this->set(BF_PROPERTY_FLEX_DIRECTION, direction);
         }
 
-        JustifyContent justifyContent() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.justifyContent;
+        Derived& justifyContent(JustifyContent justifyContent) {
+            return this->set(BF_PROPERTY_JUSTIFY_CONTENT, justifyContent);
         }
 
-        Derived& justifyContent(JustifyContent justifyContent) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.justifyContent = justifyContent;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& alignItems(AlignItems alignItems) {
+            return this->set(BF_PROPERTY_ALIGN_ITEMS, alignItems);
         }
 
-        AlignItems alignItems() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.alignItems;
+        Derived& flexWrap(FlexWrap wrap) {
+            return this->set(BF_PROPERTY_FLEX_WRAP, wrap);
         }
 
-        Derived& alignItems(AlignItems alignItems) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.alignItems = alignItems;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& alignContent(AlignContent alignContent) {
+            return this->set(BF_PROPERTY_ALIGN_CONTENT, alignContent);
         }
 
-        FlexWrap flexWrap() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.flexWrap;
+        Derived& alignSelf(AlignSelf alignSelf) {
+            return this->set(BF_PROPERTY_ALIGN_SELF, alignSelf);
         }
 
-        Derived& flexWrap(FlexWrap wrap) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.flexWrap = wrap;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& justifyItems(JustifyItems justifyItems) {
+            return this->set(BF_PROPERTY_JUSTIFY_ITEMS, justifyItems);
         }
 
-        AlignContent alignContent() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.alignContent;
+        Derived& justifySelf(JustifySelf justifySelf) {
+            return this->set(BF_PROPERTY_JUSTIFY_SELF, justifySelf);
         }
 
-        Derived& alignContent(AlignContent ac) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.alignContent = ac;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& overflow(Overflow overflow) {
+            return this->set(BF_PROPERTY_OVERFLOW, overflow);
         }
 
-        AlignSelf alignSelf() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.alignSelf;
+        Derived& translate(simd_float2 translate) {
+            return this->set(BF_PROPERTY_TRANSLATE, translate.x, translate.y);
         }
 
-        Derived& alignSelf(AlignSelf as) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.alignSelf = as;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& animateTranslate(simd_float2 target, double duration, Easing easing = Easing::Linear, std::optional<simd_float2> from = std::nullopt) {
+            if (from) {
+                const simd_float2 initial = *from;
+                return this->set(BF_PROPERTY_ANIMATE_TRANSLATE, target.x, target.y, duration, easing, initial.x, initial.y);
+            }
+            return this->set(BF_PROPERTY_ANIMATE_TRANSLATE, target.x, target.y, duration, easing);
         }
 
-        JustifyItems justifyItems() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.justifyItems;
+        Derived& rotate(float rotate) {
+            return this->set(BF_PROPERTY_ROTATE, rotate);
         }
 
-        Derived& justifyItems(JustifyItems justifyItems) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.justifyItems = justifyItems;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& scale(simd_float2 scale) {
+            return this->set(BF_PROPERTY_SCALE, scale.x, scale.y);
         }
 
-        JustifySelf justifySelf() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.justifySelf;
+        Derived& transformOrigin(Size x, Size y) {
+            return this->set(BF_PROPERTY_TRANSFORM_ORIGIN, x, y);
         }
 
-        Derived& justifySelf(JustifySelf justifySelf) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.justifySelf = justifySelf;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& opacity(float opacity) {
+            return this->set(BF_PROPERTY_OPACITY, opacity);
         }
 
-        Overflow overflow() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.overflow;
+        Derived& animateOpacity(float target, double duration, Easing easing = Easing::Linear, std::optional<float> from = std::nullopt) {
+            if (from) {
+                return this->set(BF_PROPERTY_ANIMATE_OPACITY, target, duration, easing, *from);
+            }
+            return this->set(BF_PROPERTY_ANIMATE_OPACITY, target, duration, easing);
         }
 
-        Derived& overflow(Overflow overflow) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.overflow = overflow;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        std::optional<simd_float2> translate() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.translate;
-        }
-
-        Derived& translate(simd_float2 translate) requires (!HasText<typename E::DescriptorType>) {
-            auto& shared = node->shared;
-            shared.translate = translate;
-            shared.transform = composeTransform(
-                translate,
-                shared.rotate.value_or(0.0f),
-                shared.scale.value_or(simd_float2{1.0f, 1.0f})
+        Derived& transform(std::optional<simd_float3x3> transform) {
+            if (!transform) {
+                return this->unset(BF_PROPERTY_TRANSFORM);
+            }
+            const auto& columns = transform->columns;
+            return this->set(
+                BF_PROPERTY_TRANSFORM,
+                columns[0].x, columns[0].y, columns[0].z,
+                columns[1].x, columns[1].y, columns[1].z,
+                columns[2].x, columns[2].y, columns[2].z
             );
-            markDirty(DirtyBits::PostLayout | DirtyBits::Finalize | DirtyBits::PaintOrder);
-            return self();
         }
 
-        Derived& animateTranslate(simd_float2 target, double duration, animation::Easing easing = animation::Easing::Linear, std::optional<simd_float2> from = std::nullopt) requires (!HasText<typename E::DescriptorType>) {
-            auto& manager = renderTree.animationManager;
-            auto& slot = node->animations[animation::Animatable::Translate];
-            simd_float2 initial = from.value_or(manager.transform(slot, node->getTransform()).columns[2].xy);
-
-            slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
-
-            return translate(target);
-        }
-
-        std::optional<float> rotate() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.rotate;
-        }
-
-        Derived& rotate(float rotate) requires (!HasText<typename E::DescriptorType>) {
-            auto& shared = node->shared;
-            shared.rotate = rotate;
-            shared.transform = composeTransform(
-                shared.translate.value_or(simd_float2{0.0f, 0.0f}),
-                rotate,
-                shared.scale.value_or(simd_float2{1.0f, 1.0f})
-            );
-            markDirty(DirtyBits::PostLayout | DirtyBits::Finalize | DirtyBits::PaintOrder);
-            return self();
-        }
-
-        std::optional<simd_float2> scale() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.scale;
-        }
-
-        Derived& scale(simd_float2 scale) requires (!HasText<typename E::DescriptorType>) {
-            auto& shared = node->shared;
-            shared.scale = scale;
-            shared.transform = composeTransform(
-                shared.translate.value_or(simd_float2{0.0f, 0.0f}),
-                shared.rotate.value_or(0.0f),
-                scale
-            );
-            markDirty(DirtyBits::PostLayout | DirtyBits::Finalize | DirtyBits::PaintOrder);
-            return self();
-        }
-
-        std::pair<Size, Size> transformOrigin() const requires (!HasText<typename E::DescriptorType>) {
-            return {node->shared.transformOriginX, node->shared.transformOriginY};
-        }
-
-        Derived& transformOrigin(Size x, Size y) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.transformOriginX = x;
-            node->shared.transformOriginY = y;
-            markDirty(DirtyBits::PostLayout | DirtyBits::Finalize);
-            return self();
-        }
-
-        float opacity() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.opacity;
-        }
-
-        Derived& opacity(float opacity) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.opacity = std::clamp(opacity, 0.0f, 1.0f);
-            markDirty(DirtyBits::PostLayout | DirtyBits::Finalize | DirtyBits::PaintOrder);
-            return self();
-        }
-
-        Derived& animateOpacity(float target, double duration, animation::Easing easing = animation::Easing::Linear, std::optional<float> from = std::nullopt) requires (!HasText<typename E::DescriptorType>) {
-            auto& manager = renderTree.animationManager;
-            auto& slot = node->animations[animation::Animatable::Opacity];
-            float initial = from.value_or(manager.opacity(slot, node->getOpacity()));
-
-            slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
-
-            return opacity(target);
-        }
-
-        std::optional<simd_float3x3> transform() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.transform;
-        }
-
-        Derived& transform(std::optional<simd_float3x3> transform) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.transform = transform;
-            markDirty(layoutDirtyBits() | DirtyBits::PaintOrder);
-            return self();
-        }
-
-        PointerEvents pointerEvents() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.pointerEvents;
-        }
-
-        Derived& pointerEvents(PointerEvents pointerEvents) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.pointerEvents = pointerEvents;
-            return self();
-        }
-
-        const TextOverflow& textOverflow() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.textOverflow;
-        }
-
-        Derived& textOverflow(TextOverflow textOverflow) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.textOverflow = std::move(textOverflow);
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        std::optional<TextAlign> textAlign() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.textAlign;
-        }
-
-        Derived& textAlign(TextAlign textAlign) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.textAlign = textAlign;
-            markDirty(DirtyBits::Layout | DirtyBits::PostLayout |
-                      DirtyBits::Place | DirtyBits::Finalize);
-            return self();
-        }
-
-        Size flexGrow() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.flexGrow;
-        }
-
-        Derived& flexGrow(Size grow) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.flexGrow = grow;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Size flexGap() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.flexGap;
-        }
-
-        Derived& flexGap(Size gap) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.flexGap = gap;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Size flexShrink() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.flexShrink;
-        }
-
-        Derived& flexShrink(Size shrink) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.flexShrink = shrink;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        const std::vector<Size>& gridTemplateColumns() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.gridTemplateColumns;
-        }
-
-        Derived& gridTemplateColumns(std::vector<Size> tracks) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.gridTemplateColumns = std::move(tracks);
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        const std::vector<Size>& gridTemplateRows() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.gridTemplateRows;
-        }
-
-        Derived& gridTemplateRows(std::vector<Size> tracks) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.gridTemplateRows = std::move(tracks);
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Size gridColumnGap() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.gridColumnGap;
-        }
-
-        Derived& gridColumnGap(Size gap) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.gridColumnGap = gap;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Size gridRowGap() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.gridRowGap;
-        }
-
-        Derived& gridRowGap(Size gap) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.gridRowGap = gap;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        GridPlacement gridPlacement() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.gridPlacement;
-        }
-
-        Derived& gridColumn(int start, int end = 0) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.gridPlacement.colStart = start;
-            node->shared.gridPlacement.colEnd = end;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Derived& gridRow(int start, int end = 0) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.gridPlacement.rowStart = start;
-            node->shared.gridPlacement.rowEnd = end;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Size cornerRadius() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.cornerRadius;
-        }
-
-        Derived& cornerRadius(Size radius) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.cornerRadius = radius;
-            node->shared.cornerRadiusTopLeft = radius;
-            node->shared.cornerRadiusTopRight = radius;
-            node->shared.cornerRadiusBottomRight = radius;
-            node->shared.cornerRadiusBottomLeft = radius;
-            markDirty(DirtyBits::PostLayout);
-            return self();
-        }
-
-        std::optional<Size> cornerRadiusTopLeft() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.cornerRadiusTopLeft;
-        }
-
-        Derived& cornerRadiusTopLeft(Size radius) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.cornerRadiusTopLeft = radius;
-            markDirty(DirtyBits::PostLayout);
-            return self();
-        }
-
-        std::optional<Size> cornerRadiusTopRight() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.cornerRadiusTopRight;
-        }
-
-        Derived& cornerRadiusTopRight(Size radius) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.cornerRadiusTopRight = radius;
-            markDirty(DirtyBits::PostLayout);
-            return self();
-        }
-
-        std::optional<Size> cornerRadiusBottomRight() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.cornerRadiusBottomRight;
-        }
-
-        Derived& cornerRadiusBottomRight(Size radius) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.cornerRadiusBottomRight = radius;
-            markDirty(DirtyBits::PostLayout);
-            return self();
-        }
-
-        std::optional<Size> cornerRadiusBottomLeft() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.cornerRadiusBottomLeft;
-        }
-
-        Derived& cornerRadiusBottomLeft(Size radius) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.cornerRadiusBottomLeft = radius;
-            markDirty(DirtyBits::PostLayout);
-            return self();
-        }
-
-        Size borderWidth() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.border.width;
-        }
-
-        Derived& borderWidth(Size width) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.border.width = width;
-            node->shared.border.topWidth = width;
-            node->shared.border.rightWidth = width;
-            node->shared.border.bottomWidth = width;
-            node->shared.border.leftWidth = width;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& pointerEvents(PointerEvents pointerEvents) {
+            return this->set(BF_PROPERTY_POINTER_EVENTS, pointerEvents);
         }
 
-        std::optional<Size> borderTopWidth() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.border.topWidth;
+        Derived& textOverflow(const TextOverflow& textOverflow) {
+            return this->set(BF_PROPERTY_TEXT_OVERFLOW, textOverflow.mode, textOverflow.ending);
         }
 
-        Derived& borderTopWidth(Size width) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.border.topWidth = width;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& textAlign(TextAlign textAlign) {
+            return this->set(BF_PROPERTY_TEXT_ALIGN, textAlign);
         }
 
-        std::optional<Size> borderRightWidth() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.border.rightWidth;
+        Derived& flexGrow(Size grow) {
+            return this->set(BF_PROPERTY_FLEX_GROW, grow);
         }
 
-        Derived& borderRightWidth(Size width) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.border.rightWidth = width;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& flexGap(Size gap) {
+            return this->set(BF_PROPERTY_FLEX_GAP, gap);
         }
 
-        std::optional<Size> borderBottomWidth() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.border.bottomWidth;
+        Derived& flexShrink(Size shrink) {
+            return this->set(BF_PROPERTY_FLEX_SHRINK, shrink);
         }
 
-        Derived& borderBottomWidth(Size width) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.border.bottomWidth = width;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& gridTemplateColumns(const std::vector<Size>& tracks) {
+            std::vector<BFOperand> operands;
+            for (const auto& track : tracks) {
+                operands.push_back(this->operand(track));
+            }
+            bf_set_property(currentRuntime->connection, this->node->id, BF_PROPERTY_GRID_TEMPLATE_COLUMNS, operands.data(), operands.size());
+            return static_cast<Derived&>(*this);
         }
 
-        std::optional<Size> borderLeftWidth() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.border.leftWidth;
+        Derived& gridTemplateRows(const std::vector<Size>& tracks) {
+            std::vector<BFOperand> operands;
+            for (const auto& track : tracks) {
+                operands.push_back(this->operand(track));
+            }
+            bf_set_property(currentRuntime->connection, this->node->id, BF_PROPERTY_GRID_TEMPLATE_ROWS, operands.data(), operands.size());
+            return static_cast<Derived&>(*this);
         }
 
-        Derived& borderLeftWidth(Size width) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.border.leftWidth = width;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& gridColumnGap(Size gap) {
+            return this->set(BF_PROPERTY_GRID_COLUMN_GAP, gap);
         }
 
-        simd_float4 borderColor() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.border.color;
+        Derived& gridRowGap(Size gap) {
+            return this->set(BF_PROPERTY_GRID_ROW_GAP, gap);
         }
 
-        Derived& borderColor(simd_float4 color) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.border.color = color;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& gridColumn(int64_t start, int64_t end = 0) {
+            return this->set(BF_PROPERTY_GRID_COLUMN, start, end);
         }
 
-        BorderStyle borderStyle() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.border.style;
+        Derived& gridRow(int64_t start, int64_t end = 0) {
+            return this->set(BF_PROPERTY_GRID_ROW, start, end);
         }
 
-        Derived& borderStyle(BorderStyle borderStyle) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.border.style = borderStyle;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& cornerRadius(Size radius) {
+            return this->set(BF_PROPERTY_CORNER_RADIUS, radius);
         }
 
-        Size shadowOffsetX() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.boxShadow.offsetX;
+        Derived& cornerRadiusTopLeft(Size radius) {
+            return this->set(BF_PROPERTY_CORNER_RADIUS_TOP_LEFT, radius);
         }
 
-        Derived& shadowOffsetX(Size offset) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.boxShadow.offsetX = offset;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& cornerRadiusTopRight(Size radius) {
+            return this->set(BF_PROPERTY_CORNER_RADIUS_TOP_RIGHT, radius);
         }
 
-        Size shadowOffsetY() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.boxShadow.offsetY;
+        Derived& cornerRadiusBottomRight(Size radius) {
+            return this->set(BF_PROPERTY_CORNER_RADIUS_BOTTOM_RIGHT, radius);
         }
 
-        Derived& shadowOffsetY(Size offset) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.boxShadow.offsetY = offset;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& cornerRadiusBottomLeft(Size radius) {
+            return this->set(BF_PROPERTY_CORNER_RADIUS_BOTTOM_LEFT, radius);
         }
 
-        Size shadowBlur() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.boxShadow.blur;
+        Derived& borderWidth(Size width) {
+            return this->set(BF_PROPERTY_BORDER_WIDTH, width);
         }
 
-        Derived& shadowBlur(Size blur) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.boxShadow.blur = blur;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& borderTopWidth(Size width) {
+            return this->set(BF_PROPERTY_BORDER_TOP_WIDTH, width);
         }
 
-        Size shadowSpread() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.boxShadow.spread;
+        Derived& borderRightWidth(Size width) {
+            return this->set(BF_PROPERTY_BORDER_RIGHT_WIDTH, width);
         }
 
-        Derived& shadowSpread(Size spread) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.boxShadow.spread = spread;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& borderBottomWidth(Size width) {
+            return this->set(BF_PROPERTY_BORDER_BOTTOM_WIDTH, width);
         }
 
-        simd_float4 shadowColor() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.boxShadow.color;
+        Derived& borderLeftWidth(Size width) {
+            return this->set(BF_PROPERTY_BORDER_LEFT_WIDTH, width);
         }
 
-        Derived& shadowColor(simd_float4 color) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.boxShadow.color = color;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& borderColor(simd_float4 color) {
+            return this->set(BF_PROPERTY_BORDER_COLOR, color.x, color.y, color.z, color.w);
         }
 
-        bool shadowInset() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.boxShadow.inset;
+        Derived& borderStyle(BorderStyle borderStyle) {
+            return this->set(BF_PROPERTY_BORDER_STYLE, borderStyle);
         }
 
-        Derived& shadowInset(bool inset) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.boxShadow.inset = inset;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& shadowOffsetX(Size offset) {
+            return this->set(BF_PROPERTY_SHADOW_OFFSET_X, offset);
         }
 
-        Size padding() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.padding;
+        Derived& shadowOffsetY(Size offset) {
+            return this->set(BF_PROPERTY_SHADOW_OFFSET_Y, offset);
         }
 
-        Derived& padding(Size padding) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.padding = padding;
-            node->shared.paddingTop = padding;
-            node->shared.paddingRight = padding;
-            node->shared.paddingBottom = padding;
-            node->shared.paddingLeft = padding;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& shadowBlur(Size blur) {
+            return this->set(BF_PROPERTY_SHADOW_BLUR, blur);
         }
 
-        std::optional<Size> paddingTop() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.paddingTop;
+        Derived& shadowSpread(Size spread) {
+            return this->set(BF_PROPERTY_SHADOW_SPREAD, spread);
         }
 
-        Derived& paddingTop(Size padding) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.paddingTop = padding;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& shadowColor(simd_float4 color) {
+            return this->set(BF_PROPERTY_SHADOW_COLOR, color.x, color.y, color.z, color.w);
         }
 
-        std::optional<Size> paddingRight() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.paddingRight;
+        Derived& shadowInset(bool inset) {
+            return this->set(BF_PROPERTY_SHADOW_INSET, static_cast<int64_t>(inset));
         }
 
-        Derived& paddingRight(Size padding) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.paddingRight = padding;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& padding(Size padding) {
+            return this->set(BF_PROPERTY_PADDING, padding);
         }
 
-        std::optional<Size> paddingBottom() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.paddingBottom;
+        Derived& paddingTop(Size padding) {
+            return this->set(BF_PROPERTY_PADDING_TOP, padding);
         }
 
-        Derived& paddingBottom(Size padding) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.paddingBottom = padding;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& paddingRight(Size padding) {
+            return this->set(BF_PROPERTY_PADDING_RIGHT, padding);
         }
 
-        std::optional<Size> paddingLeft() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.paddingLeft;
+        Derived& paddingBottom(Size padding) {
+            return this->set(BF_PROPERTY_PADDING_BOTTOM, padding);
         }
 
-        Derived& paddingLeft(Size padding) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.paddingLeft = padding;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& paddingLeft(Size padding) {
+            return this->set(BF_PROPERTY_PADDING_LEFT, padding);
         }
 
-        Derived& margin(float margin) requires (!HasText<typename E::DescriptorType>) {
+        Derived& margin(float margin) {
             return this->margin(Size::px(margin));
         }
 
-        Size margin() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.margin;
+        Derived& margin(Size margin) {
+            return this->set(BF_PROPERTY_MARGIN, margin);
         }
 
-        Derived& margin(Size margin) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.margin = margin;
-            node->shared.marginTop = margin;
-            node->shared.marginRight = margin;
-            node->shared.marginBottom = margin;
-            node->shared.marginLeft = margin;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Derived& marginTop(float margin) requires (!HasText<typename E::DescriptorType>) {
+        Derived& marginTop(float margin) {
             return this->marginTop(Size::px(margin));
         }
 
-        std::optional<Size> marginTop() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.marginTop;
+        Derived& marginTop(Size margin) {
+            return this->set(BF_PROPERTY_MARGIN_TOP, margin);
         }
 
-        Derived& marginTop(Size margin) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.marginTop = margin;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Derived& marginRight(float margin) requires (!HasText<typename E::DescriptorType>) {
+        Derived& marginRight(float margin) {
             return this->marginRight(Size::px(margin));
         }
 
-        std::optional<Size> marginRight() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.marginRight;
+        Derived& marginRight(Size margin) {
+            return this->set(BF_PROPERTY_MARGIN_RIGHT, margin);
         }
 
-        Derived& marginRight(Size margin) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.marginRight = margin;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Derived& marginBottom(float margin) requires (!HasText<typename E::DescriptorType>) {
+        Derived& marginBottom(float margin) {
             return this->marginBottom(Size::px(margin));
         }
 
-        std::optional<Size> marginBottom() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.marginBottom;
+        Derived& marginBottom(Size margin) {
+            return this->set(BF_PROPERTY_MARGIN_BOTTOM, margin);
         }
 
-        Derived& marginBottom(Size margin) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.marginBottom = margin;
-            markDirty(layoutDirtyBits());
-            return self();
-        }
-
-        Derived& marginLeft(float margin) requires (!HasText<typename E::DescriptorType>) {
+        Derived& marginLeft(float margin) {
             return this->marginLeft(Size::px(margin));
         }
 
-        std::optional<Size> marginLeft() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.marginLeft;
+        Derived& marginLeft(Size margin) {
+            return this->set(BF_PROPERTY_MARGIN_LEFT, margin);
         }
 
-        Derived& marginLeft(Size margin) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.marginLeft = margin;
-            markDirty(layoutDirtyBits());
-            return self();
+        Derived& zIndex(std::optional<int64_t> zIndex) {
+            if (!zIndex) {
+                return this->unset(BF_PROPERTY_Z_INDEX);
+            }
+            return this->set(BF_PROPERTY_Z_INDEX, *zIndex);
         }
 
-        std::optional<int64_t> zIndex() const requires (!HasText<typename E::DescriptorType>) {
-            return node->zIndex;
+        Derived& backgroundColor(simd_float4 color) {
+            return this->set(BF_PROPERTY_BACKGROUND_COLOR, color.x, color.y, color.z, color.w);
         }
 
-        Derived& zIndex(std::optional<int64_t> zIndex) requires (!HasText<typename E::DescriptorType>) {
-            node->zIndex = zIndex;
-            markDirty(DirtyBits::PaintOrder);
-            return self();
+        Derived& animateBackgroundColor(simd_float4 target, double duration, Easing easing = Easing::Linear, std::optional<simd_float4> from = std::nullopt) {
+            if (from) {
+                const simd_float4 initial = *from;
+                return this->set(
+                    BF_PROPERTY_ANIMATE_BACKGROUND_COLOR,
+                    target.x, target.y, target.z, target.w,
+                    duration, easing,
+                    initial.x, initial.y, initial.z, initial.w
+                );
+            }
+            return this->set(BF_PROPERTY_ANIMATE_BACKGROUND_COLOR, target.x, target.y, target.z, target.w, duration, easing);
         }
 
-        simd_float4 backgroundColor() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.backgroundColor;
+        Derived& color(simd_float4 color) {
+            return this->set(BF_PROPERTY_COLOR, color.x, color.y, color.z, color.w);
         }
 
-        Derived& backgroundColor(simd_float4 backgroundColor) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.backgroundColor = backgroundColor;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& animateColor(simd_float4 target, double duration, Easing easing = Easing::Linear, std::optional<simd_float4> from = std::nullopt) {
+            if (from) {
+                const simd_float4 initial = *from;
+                return this->set(
+                    BF_PROPERTY_ANIMATE_COLOR,
+                    target.x, target.y, target.z, target.w,
+                    duration, easing,
+                    initial.x, initial.y, initial.z, initial.w
+                );
+            }
+            return this->set(BF_PROPERTY_ANIMATE_COLOR, target.x, target.y, target.z, target.w, duration, easing);
         }
 
-        Derived& animateBackgroundColor(simd_float4 target, double duration, animation::Easing easing = animation::Easing::Linear, std::optional<simd_float4> from = std::nullopt) requires (!HasText<typename E::DescriptorType>) {
-            auto& manager = renderTree.animationManager;
-            auto& slot = node->animations[animation::Animatable::BackgroundColor];
-            simd_float4 initial = from.value_or(manager.color(slot, node->getBackgroundColor()));
-
-            slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
-
-            return backgroundColor(target);
+        Derived& font(const std::string& fontPath) {
+            return this->set(BF_PROPERTY_FONT, fontPath);
         }
 
-        simd_float4 color() const requires (!HasText<typename E::DescriptorType>) {
-            return node->getColor();
+        Derived& fontSize(Size size) {
+            return this->set(BF_PROPERTY_FONT_SIZE, size);
         }
 
-        Derived& color(simd_float4 color) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.color = color;
-            markDirty(DirtyBits::Finalize);
-            return self();
+        Derived& lineHeight(float multiplier) {
+            return this->set(BF_PROPERTY_LINE_HEIGHT, multiplier);
         }
 
-        Derived& animateColor(simd_float4 target, double duration, animation::Easing easing = animation::Easing::Linear, std::optional<simd_float4> from = std::nullopt) requires (!HasText<typename E::DescriptorType>) {
-            auto& manager = renderTree.animationManager;
-            auto& slot = node->animations[animation::Animatable::Color];
-            simd_float4 initial = from.value_or(manager.color(slot, node->getColor()));
-
-            slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
-
-            return color(target);
+        Derived& whiteSpace(WhiteSpace value) {
+            return this->set(BF_PROPERTY_WHITE_SPACE, value);
         }
 
-        const std::string& text() const requires HasText<typename E::DescriptorType> {
-            return descriptor().text;
+        Derived& wordBreak(WordBreak value) {
+            return this->set(BF_PROPERTY_WORD_BREAK, value);
         }
 
-        Derived& text(const std::string& text) requires HasText<typename E::DescriptorType> {
-            descriptor().text = text;
-            markDirty(textDirtyBits());
-            return self();
+        std::optional<Position> position() const {
+            return this->template get<Position>(BF_PROPERTY_POSITION);
         }
 
-        std::optional<std::string> font() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.font;
+        std::optional<Display> display() const {
+            return this->template get<Display>(BF_PROPERTY_DISPLAY);
         }
 
-        Derived& font(const std::string& fontPath) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.font = fontPath;
-            markDirty(textDirtyBits());
-            return self();
+        std::optional<Size>width() const {
+            return this->template get<Size>(BF_PROPERTY_WIDTH);
         }
 
-        std::optional<Size> fontSize() const requires (!HasText<typename E::DescriptorType>) {
-            return node->shared.fontSize;
+        std::optional<Size>minWidth() const {
+            return this->template get<Size>(BF_PROPERTY_MIN_WIDTH);
         }
 
-        Derived& fontSize(Size size) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.fontSize = size;
-            markDirty(textDirtyBits());
-            return self();
+        std::optional<Size> maxWidth() const {
+            return this->template get<Size>(BF_PROPERTY_MAX_WIDTH);
         }
 
-        Derived& lineHeight(float multiplier) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.lineHeight = multiplier;
-            markDirty(textDirtyBits());
-            return self();
+        std::optional<Size>height() const {
+            return this->template get<Size>(BF_PROPERTY_HEIGHT);
         }
 
-        Derived& whiteSpace(WhiteSpace value) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.whiteSpace = value;
-            markDirty(textDirtyBits());
-            return self();
+        std::optional<Size>minHeight() const {
+            return this->template get<Size>(BF_PROPERTY_MIN_HEIGHT);
         }
 
-        Derived& wordBreak(WordBreak value) requires (!HasText<typename E::DescriptorType>) {
-            node->shared.wordBreak = value;
-            markDirty(textDirtyBits());
-            return self();
+        std::optional<Size> maxHeight() const {
+            return this->template get<Size>(BF_PROPERTY_MAX_HEIGHT);
         }
 
-        using ElemT = Element<E,P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>;
-
-    private:
-        typename E::DescriptorType& descriptor() {
-            auto* elem = static_cast<ElemT*>(node->element.get());
-            return elem->element.getDescriptor();
+        std::optional<Size> top() const {
+            return this->template get<Size>(BF_PROPERTY_TOP);
         }
 
-        const typename E::DescriptorType& descriptor() const {
-            auto* elem = static_cast<ElemT*>(node->element.get());
-            return elem->element.getDescriptor();
+        std::optional<Size> right() const {
+            return this->template get<Size>(BF_PROPERTY_RIGHT);
+        }
+
+        std::optional<Size> bottom() const {
+            return this->template get<Size>(BF_PROPERTY_BOTTOM);
+        }
+
+        std::optional<Size> left() const {
+            return this->template get<Size>(BF_PROPERTY_LEFT);
+        }
+
+        std::optional<FlexDirection> flexDirection() const {
+            return this->template get<FlexDirection>(BF_PROPERTY_FLEX_DIRECTION);
+        }
+
+        std::optional<JustifyContent> justifyContent() const {
+            return this->template get<JustifyContent>(BF_PROPERTY_JUSTIFY_CONTENT);
+        }
+
+        std::optional<AlignItems> alignItems() const {
+            return this->template get<AlignItems>(BF_PROPERTY_ALIGN_ITEMS);
+        }
+
+        std::optional<FlexWrap> flexWrap() const {
+            return this->template get<FlexWrap>(BF_PROPERTY_FLEX_WRAP);
+        }
+
+        std::optional<AlignContent> alignContent() const {
+            return this->template get<AlignContent>(BF_PROPERTY_ALIGN_CONTENT);
+        }
+
+        std::optional<AlignSelf> alignSelf() const {
+            return this->template get<AlignSelf>(BF_PROPERTY_ALIGN_SELF);
+        }
+
+        std::optional<JustifyItems> justifyItems() const {
+            return this->template get<JustifyItems>(BF_PROPERTY_JUSTIFY_ITEMS);
+        }
+
+        std::optional<JustifySelf> justifySelf() const {
+            return this->template get<JustifySelf>(BF_PROPERTY_JUSTIFY_SELF);
+        }
+
+        std::optional<Overflow> overflow() const {
+            return this->template get<Overflow>(BF_PROPERTY_OVERFLOW);
+        }
+
+        std::optional<simd_float2> translate() const {
+            return this->template get<simd_float2>(BF_PROPERTY_TRANSLATE);
+        }
+
+        std::optional<float> rotate() const {
+            return this->template get<float>(BF_PROPERTY_ROTATE);
+        }
+
+        std::optional<simd_float2> scale() const {
+            return this->template get<simd_float2>(BF_PROPERTY_SCALE);
+        }
+
+        std::optional<float> opacity() const {
+            return this->template get<float>(BF_PROPERTY_OPACITY);
+        }
+
+        std::optional<simd_float3x3> transform() const {
+            return this->template get<simd_float3x3>(BF_PROPERTY_TRANSFORM);
+        }
+
+        std::optional<PointerEvents> pointerEvents() const {
+            return this->template get<PointerEvents>(BF_PROPERTY_POINTER_EVENTS);
+        }
+
+        std::optional<TextAlign> textAlign() const {
+            return this->template get<TextAlign>(BF_PROPERTY_TEXT_ALIGN);
+        }
+
+        std::optional<Size>flexGrow() const {
+            return this->template get<Size>(BF_PROPERTY_FLEX_GROW);
+        }
+
+        std::optional<Size>flexGap() const {
+            return this->template get<Size>(BF_PROPERTY_FLEX_GAP);
+        }
+
+        std::optional<Size>flexShrink() const {
+            return this->template get<Size>(BF_PROPERTY_FLEX_SHRINK);
+        }
+
+        std::optional<Size>gridColumnGap() const {
+            return this->template get<Size>(BF_PROPERTY_GRID_COLUMN_GAP);
+        }
+
+        std::optional<Size>gridRowGap() const {
+            return this->template get<Size>(BF_PROPERTY_GRID_ROW_GAP);
+        }
+
+        std::optional<Size>cornerRadius() const {
+            return this->template get<Size>(BF_PROPERTY_CORNER_RADIUS);
+        }
+
+        std::optional<Size> cornerRadiusTopLeft() const {
+            return this->template get<Size>(BF_PROPERTY_CORNER_RADIUS_TOP_LEFT);
+        }
+
+        std::optional<Size> cornerRadiusTopRight() const {
+            return this->template get<Size>(BF_PROPERTY_CORNER_RADIUS_TOP_RIGHT);
+        }
+
+        std::optional<Size> cornerRadiusBottomRight() const {
+            return this->template get<Size>(BF_PROPERTY_CORNER_RADIUS_BOTTOM_RIGHT);
+        }
+
+        std::optional<Size> cornerRadiusBottomLeft() const {
+            return this->template get<Size>(BF_PROPERTY_CORNER_RADIUS_BOTTOM_LEFT);
+        }
+
+        std::optional<Size>borderWidth() const {
+            return this->template get<Size>(BF_PROPERTY_BORDER_WIDTH);
+        }
+
+        std::optional<Size> borderTopWidth() const {
+            return this->template get<Size>(BF_PROPERTY_BORDER_TOP_WIDTH);
+        }
+
+        std::optional<Size> borderRightWidth() const {
+            return this->template get<Size>(BF_PROPERTY_BORDER_RIGHT_WIDTH);
+        }
+
+        std::optional<Size> borderBottomWidth() const {
+            return this->template get<Size>(BF_PROPERTY_BORDER_BOTTOM_WIDTH);
+        }
+
+        std::optional<Size> borderLeftWidth() const {
+            return this->template get<Size>(BF_PROPERTY_BORDER_LEFT_WIDTH);
+        }
+
+        std::optional<simd_float4> borderColor() const {
+            return this->template get<simd_float4>(BF_PROPERTY_BORDER_COLOR);
+        }
+
+        std::optional<BorderStyle> borderStyle() const {
+            return this->template get<BorderStyle>(BF_PROPERTY_BORDER_STYLE);
+        }
+
+        std::optional<Size>shadowOffsetX() const {
+            return this->template get<Size>(BF_PROPERTY_SHADOW_OFFSET_X);
+        }
+
+        std::optional<Size>shadowOffsetY() const {
+            return this->template get<Size>(BF_PROPERTY_SHADOW_OFFSET_Y);
+        }
+
+        std::optional<Size>shadowBlur() const {
+            return this->template get<Size>(BF_PROPERTY_SHADOW_BLUR);
+        }
+
+        std::optional<Size>shadowSpread() const {
+            return this->template get<Size>(BF_PROPERTY_SHADOW_SPREAD);
+        }
+
+        std::optional<simd_float4> shadowColor() const {
+            return this->template get<simd_float4>(BF_PROPERTY_SHADOW_COLOR);
+        }
+
+        std::optional<bool> shadowInset() const {
+            return this->template get<bool>(BF_PROPERTY_SHADOW_INSET);
+        }
+
+        std::optional<Size>padding() const {
+            return this->template get<Size>(BF_PROPERTY_PADDING);
+        }
+
+        std::optional<Size> paddingTop() const {
+            return this->template get<Size>(BF_PROPERTY_PADDING_TOP);
+        }
+
+        std::optional<Size> paddingRight() const {
+            return this->template get<Size>(BF_PROPERTY_PADDING_RIGHT);
+        }
+
+        std::optional<Size> paddingBottom() const {
+            return this->template get<Size>(BF_PROPERTY_PADDING_BOTTOM);
+        }
+
+        std::optional<Size> paddingLeft() const {
+            return this->template get<Size>(BF_PROPERTY_PADDING_LEFT);
+        }
+
+        std::optional<Size>margin() const {
+            return this->template get<Size>(BF_PROPERTY_MARGIN);
+        }
+
+        std::optional<Size> marginTop() const {
+            return this->template get<Size>(BF_PROPERTY_MARGIN_TOP);
+        }
+
+        std::optional<Size> marginRight() const {
+            return this->template get<Size>(BF_PROPERTY_MARGIN_RIGHT);
+        }
+
+        std::optional<Size> marginBottom() const {
+            return this->template get<Size>(BF_PROPERTY_MARGIN_BOTTOM);
+        }
+
+        std::optional<Size> marginLeft() const {
+            return this->template get<Size>(BF_PROPERTY_MARGIN_LEFT);
+        }
+
+        std::optional<int64_t> zIndex() const {
+            return this->template get<int64_t>(BF_PROPERTY_Z_INDEX);
+        }
+
+        std::optional<simd_float4> backgroundColor() const {
+            return this->template get<simd_float4>(BF_PROPERTY_BACKGROUND_COLOR);
+        }
+
+        std::optional<simd_float4> color() const {
+            return this->template get<simd_float4>(BF_PROPERTY_COLOR);
+        }
+
+        std::optional<std::string> font() const {
+            return this->template get<std::string>(BF_PROPERTY_FONT);
+        }
+
+        std::optional<Size> fontSize() const {
+            return this->template get<Size>(BF_PROPERTY_FONT_SIZE);
+        }
+
+        std::optional<std::pair<Size, Size>> transformOrigin() const {
+            const auto origin = this->template get<std::vector<Size>>(BF_PROPERTY_TRANSFORM_ORIGIN);
+            if (!origin) {
+                return std::nullopt;
+            }
+            return std::pair{(*origin)[0], (*origin)[1]};
+        }
+
+        std::optional<TextOverflow> textOverflow() const {
+            return this->template get<TextOverflow>(BF_PROPERTY_TEXT_OVERFLOW);
+        }
+
+        std::optional<std::vector<Size>> gridTemplateColumns() const {
+            return this->template get<std::vector<Size>>(BF_PROPERTY_GRID_TEMPLATE_COLUMNS);
+        }
+
+        std::optional<std::vector<Size>> gridTemplateRows() const {
+            return this->template get<std::vector<Size>>(BF_PROPERTY_GRID_TEMPLATE_ROWS);
+        }
+
+        std::optional<GridPlacement> gridPlacement() const {
+            const auto column = this->template get<std::pair<int, int>>(BF_PROPERTY_GRID_COLUMN);
+            const auto row = this->template get<std::pair<int, int>>(BF_PROPERTY_GRID_ROW);
+            if (!column || !row) {
+                return std::nullopt;
+            }
+            return GridPlacement{column->first, column->second, row->first, row->second};
         }
     };
 
-    template <ElementType E, typename P>
-        requires ProcessorType<P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>
-    struct EventNode : NodeMutation<EventNode<E,P>, E, P> {
-        using Base = NodeMutation<EventNode<E,P>, E, P>;
-
-        EventNode(RenderTree& tree, TreeNode* node):
-            Base{tree, node}
-        {}
-    };
-
-    template <ElementType E, typename P>
-        requires ProcessorType<P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>
-    struct NodeBuilder : NodeMutation<NodeBuilder<E,P>, E, P> {
-        using Base = NodeMutation<NodeBuilder<E,P>, E, P>;
-
-        UIContext& ctx;
-        std::vector<NodeBuilder> children;
-
-        NodeBuilder(UIContext& ctx, RenderTree& tree, E elem, P& proc):
-            Base{tree, nullptr},
-            ctx{ctx}
-        {
-            auto root = this->renderTree.getRoot();
-
-            auto n = std::make_unique<TreeNode>(
-                ctx, std::move(elem), proc
-            );
-
-            this->node = n.get();
-            this->renderTree.nodesById[n->id] = n.get();
-
-            root->attach_child(std::move(n));
-            this->renderTree.markDirty(root, Base::layoutDirtyBits() | DirtyBits::PaintOrder);
-        }
-
-
-        static TreeNode* reparent(TreeNode* newParent, TreeNode* child) {
-            auto* oldParent = child->parent;
-            auto& siblings = child->parent->children;
-            auto it = std::find_if(siblings.begin(), siblings.end(), [&](auto& elem){
-                return elem.get() == child;
-            });
-
-            if (it == siblings.end()) return nullptr;
-
-            std::unique_ptr<TreeNode> moved = std::move(*it);
-            siblings.erase(it);
-
-            newParent->attach_child(std::move(moved));
-            return oldParent;
-        }
-
+    struct Div : StyledNodeBuilder<Div> {
         template <typename... Children>
-        NodeBuilder& operator()(Children&&... args) requires (!LeafElement<E>) {
-            (([&] {
-                auto* oldParent = reparent(this->node, args.treeNode());
-                if (oldParent) {
-                    this->renderTree.markDirty(oldParent, Base::layoutDirtyBits() | DirtyBits::PaintOrder);
-                    this->renderTree.markDirty(this->node, Base::layoutDirtyBits() | DirtyBits::PaintOrder);
-                }
-            }()), ...);
+        Div& operator()(const Children&... children) {
+            (bf_append(currentRuntime->connection, node->id, children.node->id), ...);
             return *this;
-        }
-
-
-        using NodeBuilderEventHandler = std::function<void(EventNode<E,P>& node, Event& event)>;
-
-        NodeBuilder<E,P>& addEventListener(EventType type, NodeBuilderEventHandler handler) {
-            auto stableNode = this->node;
-            auto* tree = &this->renderTree;
-
-            auto func = [stableNode, tree, handler](Event& event){
-                EventNode<E,P> eventNode{*tree, stableNode};
-                handler(eventNode, event);
-            };
-
-            this->node->addEventListener(type, func);
-            return *this;
-        }
-
-        TreeNode* treeNode() const {
-            return this->node;
         }
     };
 
-    NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> div();
-    NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> div(Size width, Size height, simd_float4 color);
-    NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> span();
-    NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> text(const std::string& text);
-    NodeBuilder<Image<ImageStorage>, ImageProcessor<ImageStorage, ImageUniforms>> image(const std::string& path,
-                    Size width = Size::px(0), Size height = Size::px(0));
-    NodeBuilder<SVG<SVGStorage>, SVGProcessor<SVGStorage, SVGUniforms>> svg(const std::string& path,
-                    Size width = Size::px(0), Size height = Size::px(0));
+    struct Image : StyledNodeBuilder<Image> {
+        Image& source(const std::string& path) {
+            return set(BF_PROPERTY_SOURCE, path);
+        }
+    };
+
+    struct Svg : StyledNodeBuilder<Svg> {
+        Svg& source(const std::string& path) {
+            return set(BF_PROPERTY_SOURCE, path);
+        }
+    };
+
+    struct Text : NodeBuilder<Text> {
+        Text& text(const std::string& text) {
+            return set(BF_PROPERTY_TEXT, text);
+        }
+
+        std::optional<std::string> text() const {
+            return get<std::string>(BF_PROPERTY_TEXT);
+        }
+    };
+
+    Div div();
+    Div div(Size width, Size height, simd_float4 color);
+    Div span();
+    Text text(const std::string& text);
+    Image image(const std::string& path, Size width = Size::px(0), Size height = Size::px(0));
+    Svg svg(const std::string& path, Size width = Size::px(0), Size height = Size::px(0));
 }

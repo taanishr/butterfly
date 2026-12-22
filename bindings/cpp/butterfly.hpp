@@ -2,28 +2,6 @@
 
 #include "node_builder.hpp"
 
-namespace gui {
-    using style::Size;
-    using style::Display;
-    using style::Position;
-    using style::FlexDirection;
-    using style::JustifyContent;
-    using style::JustifyItems;
-    using style::JustifySelf;
-    using style::AlignItems;
-    using style::AlignSelf;
-    using style::AlignContent;
-    using style::FlexWrap;
-    using style::Overflow;
-    using style::PointerEvents;
-    using style::TextOverflow;
-    using style::TextAlign;
-    using style::WhiteSpace;
-    using style::WordBreak;
-    using style::BorderStyle;
-
-    using elements::div;
-    using elements::text;
-    using elements::image;
-    using elements::svg;
+namespace butterfly {
+    void run(void (*draw)());
 }

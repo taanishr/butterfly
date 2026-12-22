@@ -21,3 +21,4 @@ set(METAL_CPP_EXTENSIONS_ROOT "/Users/treja/metal-cpp-extensions" CACHE PATH "Pa
 add_subdirectory(apple-extensions)
 add_subdirectory(src)
 add_subdirectory(bindings/cpp)
+add_subdirectory(examples)
