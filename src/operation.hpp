@@ -1,7 +1,7 @@
 #pragma once
 
 #include "layout/sizing.hpp"
-#include "protocol.h"
+#include "protocol.hpp"
 #include <cstdint>
 #include <string>
 #include <variant>

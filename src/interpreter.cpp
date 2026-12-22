@@ -6,7 +6,7 @@
 #include "primitives/svg.hpp"
 #include "primitives/text.hpp"
 #include "properties.hpp"
-#include "protocol.h"
+#include "protocol.hpp"
 #include <algorithm>
 #include <memory>
 

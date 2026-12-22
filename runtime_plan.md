@@ -25,7 +25,7 @@
 3. **Operation.** The decoded form of each write op, with `Known` or `Unknown` node ids.
    - SetProperty holds the node, the property and a `std::vector<Operand>`.
    - `Operand` is `std::variant<int64_t, double, Size, std::string>`. It stays at these four however many properties are added. Enums are integers, a color is four doubles, grid tracks are a list of `Size`s.
-4. **Serialization and deserialization.** Encode and decode are written once per operand type. The message thread does all the decoding, so `update` never sees bytes.
+4. **Serialization and deserialization.** Both endpoints share one C++ implementation with one encoder and decoder per operand type. On the GUI side, the message thread decodes incoming messages so `update` never sees bytes.
 5. **Element cleanup.**
    - Remove `isInline()`, and use `isReplaced()` at the bidi call site.
    - Add `isLeaf()` to `ElementBase`, implemented from `LeafElement<E>`.
@@ -39,14 +39,15 @@
 8. **Integration into `update`.**
    - Drain before the `requiresFrame` and dirty early returns.
    - Hand the created node ids and any failures back to the message thread with the done signal.
-9. **Snapshot publishing.** A `Snapshot` struct holding `layout`, `transform` and `scrollOffset`, in a map by node id, stored into the atomic `shared_ptr` at the end of `update`.
+9. **Snapshot publishing.** A `Snapshot` struct holding `shared`, `layout`, `transform` and `scrollOffset`, in a map by node id, stored into the atomic `shared_ptr` at the end of `update`.
 10. **Message thread loop.**
     - Pin the snapshot for each frozen period and answer reads from it.
     - Collect writes until Stop, then hand them over and set ready.
     - Wait for done, then send the acks.
 11. **C ABI.**
     - Create, Append, Insert, Remove and Unset.
-    - One set-property function per value type.
+    - One setter for all properties, `void set_property(NodeId node, PropertyId property, const Operand* operands, size_t count)`.
+    - The C ABI implementation converts between C and C++ representations in both directions.
     - A lookup from property name to number and value type.
     - The known/unknown layer: create returns a local id, generated however the binding likes, which the create's ack replaces with the node id.
 12. **Rebuild NodeBuilder on the C ABI.** NodeBuilder stays as the user-facing interface for a shared (C++) runtime, but its methods call the C ABI instead of changing nodes directly. The C ABI is not for user code; `index` and the layout test scenes keep using NodeBuilder.

@@ -10,7 +10,7 @@ enum class Op : uint16_t {
     Insert,
     Remove,
     Read,
-    Stop,
+    EOS, // end of stream
 };
 
 enum class ElementKind : uint16_t {
