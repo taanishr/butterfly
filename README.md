@@ -124,7 +124,7 @@ function Counter() {
 render(<Counter />);
 ```
 
-For something bigger, the same settings page is written in both: [C++](examples/settings.cpp) and [TypeScript](bindings/js/examples/settings.tsx).
+For something bigger, the same settings page is written in both: [C++](bindings/cpp/examples/settings.cpp) and [TypeScript](bindings/js/examples/settings.tsx).
 
 ## Building
 I can tell you about every line of code in this codebase; except the CMake and build scripts. Those are totally vibe slopped. That being said, I've vibe slopped a few useful build scripts:
