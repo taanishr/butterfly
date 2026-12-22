@@ -19,10 +19,10 @@ void messageThread(
         const auto snapshot = snapshotChannel.load();
 
         while (reading) {
-            if (frames.empty()) {
+            while (frames.empty()) {
                 transport::wait(connections, connection);
+                frames.append_range(transport::drain(connections, connection));
             }
-            frames.append_range(transport::drain(connections, connection));
 
             const auto [id, message] = messages::unframe(frames.front());
             frames.pop_front();
@@ -44,10 +44,10 @@ void messageThread(
         std::vector<uint32_t> writeIds;
 
         while (true) {
-            if (frames.empty()) {
+            while (frames.empty()) {
                 transport::wait(connections, connection);
+                frames.append_range(transport::drain(connections, connection));
             }
-            frames.append_range(transport::drain(connections, connection));
 
             const auto [id, message] = messages::unframe(frames.front());
             frames.pop_front();

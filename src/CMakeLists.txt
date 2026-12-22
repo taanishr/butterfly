@@ -43,6 +43,7 @@ endif()
 set(GUI_SOURCES
     MTKTexture_loader.cpp
     buffer_allocator.cpp
+    butterfly.cpp
     color.cpp
     context_manager.cpp
     element.cpp
