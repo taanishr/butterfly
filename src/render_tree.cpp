@@ -359,6 +359,43 @@ namespace tree {
         return AppliedWrites{&writeChannel};
     }
 
+    void RenderTree::publishSnapshot() {
+        auto snapshot = std::make_shared<Snapshot>();
+        snapshot->nodes.reserve(nodesById.size());
+
+        for (const auto& [id, node] : nodesById) {
+            layout::LayoutBox box{};
+
+            if (node->layout.has_value()) {
+                std::visit([&](const auto& state) {
+                    if (state.boxFragments.empty()) {
+                        return;
+                    }
+
+                    box = state.boxFragments.front().computedBox;
+                    for (const auto& fragment : state.boxFragments) {
+                        const auto& other = fragment.computedBox;
+                        const float right = std::max(box.x + box.width, other.x + other.width);
+                        const float bottom = std::max(box.y + box.height, other.y + other.height);
+                        box.x = std::min(box.x, other.x);
+                        box.y = std::min(box.y, other.y);
+                        box.width = right - box.x;
+                        box.height = bottom - box.y;
+                    }
+                }, node->layout->layout);
+            }
+
+            snapshot->nodes.emplace(id, NodeSnapshot{
+                .shared = node->shared,
+                .box = box,
+                .transform = node->transform,
+                .scrollOffset = node->scrollOffset
+            });
+        }
+
+        snapshotChannel.store(std::move(snapshot));
+    }
+
     // I have a render cache, develop some sort of caching policy that makes these useful
     void RenderTree::update(const FrameInfo& frameInfo, uint64_t frameIndex) {
         for (const auto& pending : pendingDeletes) {
@@ -479,6 +516,7 @@ namespace tree {
             clearDirty(root);
         }
 
+        publishSnapshot();
     }
 
     void RenderTree::render(MTL::RenderCommandEncoder* encoder) {

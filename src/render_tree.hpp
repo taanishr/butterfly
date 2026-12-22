@@ -8,6 +8,8 @@
 #include "protocol/messages.hpp"
 #include "renderer_constants.hpp"
 #include <atomic>
+#include <memory>
+#include <mutex>
 #include <source_location>
 #include <unordered_map>
 #include <variant>
@@ -38,6 +40,32 @@ namespace tree {
 
     using AppliedWrites = std::unique_ptr<WriteChannel, ReleaseWrites>;
 
+    struct NodeSnapshot {
+        SharedDescriptor shared;
+        layout::LayoutBox box{};
+        simd_float3x3 transform;
+        simd_float2 scrollOffset;
+    };
+
+    struct Snapshot {
+        std::unordered_map<uint64_t, NodeSnapshot> nodes;
+    };
+
+    struct SnapshotChannel {
+        void store(std::shared_ptr<const Snapshot> next) {
+            std::lock_guard lock{mutex};
+            current.swap(next);
+        }
+
+        std::shared_ptr<const Snapshot> load() {
+            std::lock_guard lock{mutex};
+            return current;
+        }
+
+        std::mutex mutex;
+        std::shared_ptr<const Snapshot> current{std::make_shared<const Snapshot>()};
+    };
+
     struct RenderTree {
         template<ElementType E, typename P>
             requires ProcessorType<P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>
@@ -51,6 +79,7 @@ namespace tree {
         
         bool requiresFrame(const FrameInfo& frameInfo) const;
         AppliedWrites applyWrites(UIContext& ctx);
+        void publishSnapshot();
         void update(const FrameInfo& frameInfo, uint64_t frameIndex);
         void render(MTL::RenderCommandEncoder* encoder); 
         void markDirty(std::source_location source = std::source_location::current());
@@ -100,6 +129,7 @@ namespace tree {
         std::unordered_map<uint64_t, TreeNode*> nodesById;
         std::unordered_map<uint64_t, std::unique_ptr<TreeNode>> detachedNodes;
         WriteChannel writeChannel;
+        SnapshotChannel snapshotChannel;
     private:
         bool isFrameInfoChanged(const FrameInfo& frameInfo) const;
         ConstraintsKey makeConstraintsKey(const Constraints& constraints) const;
