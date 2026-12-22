@@ -1,3 +1,5 @@
+#pragma once
+
 /*
     IPC framework; used for managing state between runtimes
     passes 
@@ -14,6 +16,7 @@
 #include <mutex>
 #include <semaphore>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -54,8 +57,13 @@ namespace transport {
         std::vector<std::byte> outgoing;
     };
 
+    struct Shared {
+        std::shared_ptr<Log> incoming;
+        std::shared_ptr<Log> outgoing;
+    };
+
     using ConnectionID = uint8_t;
-    using Connection = std::variant<Socket, std::unique_ptr<Log>>;
+    using Connection = std::variant<Socket, Shared>;
 
     enum class ConnectionFailure {
         ManagerFull,
@@ -71,9 +79,9 @@ namespace transport {
         std::expected<ConnectionID, ConnectionFailure> setup_ipc(int fd);
 
         /*
-            set up a queue, return the conn_id
+            set up a queue in each direction, return the conn_id of each end
         */
-        std::expected<ConnectionID, ConnectionFailure> setup_shared();
+        std::expected<std::pair<ConnectionID, ConnectionID>, ConnectionFailure> setup_shared();
     };
 
     /*  
@@ -85,4 +93,6 @@ namespace transport {
         change ret type, but return all available frames you see
     */
     std::deque<Frame> drain(ConnectionManager& cm, ConnectionID connId);
+
+    void wait(ConnectionManager& cm, ConnectionID connId);
 }

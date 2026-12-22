@@ -840,4 +840,498 @@ namespace tree {
                 break;
         }
     }
+
+    std::vector<Operand> readProperty(const NodeSnapshot& node, Property property) {
+        const auto& shared = node.shared;
+
+        switch (property) {
+            case Property::Position: {
+                return {static_cast<int64_t>(shared.position)};
+            }
+            case Property::Display: {
+                return {static_cast<int64_t>(shared.display)};
+            }
+            case Property::Width: {
+                return {shared.width};
+            }
+            case Property::MinWidth: {
+                return {shared.minWidth};
+            }
+            case Property::MaxWidth: {
+                if (shared.maxWidth) {
+                    return {*shared.maxWidth};
+                }
+                break;
+            }
+            case Property::Height: {
+                return {shared.height};
+            }
+            case Property::MinHeight: {
+                return {shared.minHeight};
+            }
+            case Property::MaxHeight: {
+                if (shared.maxHeight) {
+                    return {*shared.maxHeight};
+                }
+                break;
+            }
+            case Property::AspectRatio: {
+                if (shared.aspectRatio) {
+                    return {static_cast<double>(*shared.aspectRatio), 1.0};
+                }
+                break;
+            }
+            case Property::Top: {
+                if (shared.top) {
+                    return {*shared.top};
+                }
+                break;
+            }
+            case Property::Right: {
+                if (shared.right) {
+                    return {*shared.right};
+                }
+                break;
+            }
+            case Property::Bottom: {
+                if (shared.bottom) {
+                    return {*shared.bottom};
+                }
+                break;
+            }
+            case Property::Left: {
+                if (shared.left) {
+                    return {*shared.left};
+                }
+                break;
+            }
+            case Property::FlexDirection: {
+                return {static_cast<int64_t>(shared.flexDirection)};
+            }
+            case Property::JustifyContent: {
+                return {static_cast<int64_t>(shared.justifyContent)};
+            }
+            case Property::AlignItems: {
+                return {static_cast<int64_t>(shared.alignItems)};
+            }
+            case Property::FlexWrap: {
+                return {static_cast<int64_t>(shared.flexWrap)};
+            }
+            case Property::AlignContent: {
+                return {static_cast<int64_t>(shared.alignContent)};
+            }
+            case Property::AlignSelf: {
+                return {static_cast<int64_t>(shared.alignSelf)};
+            }
+            case Property::JustifyItems: {
+                return {static_cast<int64_t>(shared.justifyItems)};
+            }
+            case Property::JustifySelf: {
+                return {static_cast<int64_t>(shared.justifySelf)};
+            }
+            case Property::Overflow: {
+                return {static_cast<int64_t>(shared.overflow)};
+            }
+            case Property::Translate: {
+                if (shared.translate) {
+                    const simd_float2 translate = *shared.translate;
+                    return {static_cast<double>(translate.x), static_cast<double>(translate.y)};
+                }
+                break;
+            }
+            case Property::Rotate: {
+                if (shared.rotate) {
+                    return {static_cast<double>(*shared.rotate)};
+                }
+                break;
+            }
+            case Property::Scale: {
+                if (shared.scale) {
+                    const simd_float2 scale = *shared.scale;
+                    return {static_cast<double>(scale.x), static_cast<double>(scale.y)};
+                }
+                break;
+            }
+            case Property::TransformOrigin: {
+                return {shared.transformOriginX, shared.transformOriginY};
+            }
+            case Property::Opacity: {
+                return {static_cast<double>(shared.opacity)};
+            }
+            case Property::Transform: {
+                if (shared.transform) {
+                    const auto& columns = shared.transform->columns;
+                    return {
+                        static_cast<double>(columns[0].x), static_cast<double>(columns[0].y), static_cast<double>(columns[0].z),
+                        static_cast<double>(columns[1].x), static_cast<double>(columns[1].y), static_cast<double>(columns[1].z),
+                        static_cast<double>(columns[2].x), static_cast<double>(columns[2].y), static_cast<double>(columns[2].z)
+                    };
+                }
+                break;
+            }
+            case Property::PointerEvents: {
+                return {static_cast<int64_t>(shared.pointerEvents)};
+            }
+            case Property::TextOverflow: {
+                return {static_cast<int64_t>(shared.textOverflow.mode), shared.textOverflow.ending};
+            }
+            case Property::TextAlign: {
+                if (shared.textAlign) {
+                    return {static_cast<int64_t>(*shared.textAlign)};
+                }
+                break;
+            }
+            case Property::FlexGrow: {
+                return {shared.flexGrow};
+            }
+            case Property::FlexGap: {
+                return {shared.flexGap};
+            }
+            case Property::FlexShrink: {
+                return {shared.flexShrink};
+            }
+            case Property::GridTemplateColumns: {
+                return std::vector<Operand>(shared.gridTemplateColumns.begin(), shared.gridTemplateColumns.end());
+            }
+            case Property::GridTemplateRows: {
+                return std::vector<Operand>(shared.gridTemplateRows.begin(), shared.gridTemplateRows.end());
+            }
+            case Property::GridColumnGap: {
+                return {shared.gridColumnGap};
+            }
+            case Property::GridRowGap: {
+                return {shared.gridRowGap};
+            }
+            case Property::GridColumn: {
+                return {
+                    static_cast<int64_t>(shared.gridPlacement.colStart),
+                    static_cast<int64_t>(shared.gridPlacement.colEnd)
+                };
+            }
+            case Property::GridRow: {
+                return {
+                    static_cast<int64_t>(shared.gridPlacement.rowStart),
+                    static_cast<int64_t>(shared.gridPlacement.rowEnd)
+                };
+            }
+            case Property::CornerRadius: {
+                return {shared.cornerRadius};
+            }
+            case Property::CornerRadiusTopLeft: {
+                if (shared.cornerRadiusTopLeft) {
+                    return {*shared.cornerRadiusTopLeft};
+                }
+                break;
+            }
+            case Property::CornerRadiusTopRight: {
+                if (shared.cornerRadiusTopRight) {
+                    return {*shared.cornerRadiusTopRight};
+                }
+                break;
+            }
+            case Property::CornerRadiusBottomRight: {
+                if (shared.cornerRadiusBottomRight) {
+                    return {*shared.cornerRadiusBottomRight};
+                }
+                break;
+            }
+            case Property::CornerRadiusBottomLeft: {
+                if (shared.cornerRadiusBottomLeft) {
+                    return {*shared.cornerRadiusBottomLeft};
+                }
+                break;
+            }
+            case Property::BorderWidth: {
+                return {shared.border.width};
+            }
+            case Property::BorderTopWidth: {
+                if (shared.border.topWidth) {
+                    return {*shared.border.topWidth};
+                }
+                break;
+            }
+            case Property::BorderRightWidth: {
+                if (shared.border.rightWidth) {
+                    return {*shared.border.rightWidth};
+                }
+                break;
+            }
+            case Property::BorderBottomWidth: {
+                if (shared.border.bottomWidth) {
+                    return {*shared.border.bottomWidth};
+                }
+                break;
+            }
+            case Property::BorderLeftWidth: {
+                if (shared.border.leftWidth) {
+                    return {*shared.border.leftWidth};
+                }
+                break;
+            }
+            case Property::BorderColor: {
+                const simd_float4 color = shared.border.color;
+                return {
+                    static_cast<double>(color.x),
+                    static_cast<double>(color.y),
+                    static_cast<double>(color.z),
+                    static_cast<double>(color.w)
+                };
+            }
+            case Property::BorderStyle: {
+                return {static_cast<int64_t>(shared.border.style)};
+            }
+            case Property::ShadowOffsetX: {
+                return {shared.boxShadow.offsetX};
+            }
+            case Property::ShadowOffsetY: {
+                return {shared.boxShadow.offsetY};
+            }
+            case Property::ShadowBlur: {
+                return {shared.boxShadow.blur};
+            }
+            case Property::ShadowSpread: {
+                return {shared.boxShadow.spread};
+            }
+            case Property::ShadowColor: {
+                const simd_float4 color = shared.boxShadow.color;
+                return {
+                    static_cast<double>(color.x),
+                    static_cast<double>(color.y),
+                    static_cast<double>(color.z),
+                    static_cast<double>(color.w)
+                };
+            }
+            case Property::ShadowInset: {
+                return {static_cast<int64_t>(shared.boxShadow.inset)};
+            }
+            case Property::Padding: {
+                return {shared.padding};
+            }
+            case Property::PaddingTop: {
+                if (shared.paddingTop) {
+                    return {*shared.paddingTop};
+                }
+                break;
+            }
+            case Property::PaddingRight: {
+                if (shared.paddingRight) {
+                    return {*shared.paddingRight};
+                }
+                break;
+            }
+            case Property::PaddingBottom: {
+                if (shared.paddingBottom) {
+                    return {*shared.paddingBottom};
+                }
+                break;
+            }
+            case Property::PaddingLeft: {
+                if (shared.paddingLeft) {
+                    return {*shared.paddingLeft};
+                }
+                break;
+            }
+            case Property::Margin: {
+                return {shared.margin};
+            }
+            case Property::MarginTop: {
+                if (shared.marginTop) {
+                    return {*shared.marginTop};
+                }
+                break;
+            }
+            case Property::MarginRight: {
+                if (shared.marginRight) {
+                    return {*shared.marginRight};
+                }
+                break;
+            }
+            case Property::MarginBottom: {
+                if (shared.marginBottom) {
+                    return {*shared.marginBottom};
+                }
+                break;
+            }
+            case Property::MarginLeft: {
+                if (shared.marginLeft) {
+                    return {*shared.marginLeft};
+                }
+                break;
+            }
+            case Property::ZIndex: {
+                if (node.zIndex) {
+                    return {*node.zIndex};
+                }
+                break;
+            }
+            case Property::BackgroundColor: {
+                const simd_float4 color = shared.backgroundColor;
+                return {
+                    static_cast<double>(color.x),
+                    static_cast<double>(color.y),
+                    static_cast<double>(color.z),
+                    static_cast<double>(color.w)
+                };
+            }
+            case Property::Color: {
+                if (shared.color) {
+                    const simd_float4 color = *shared.color;
+                    return {
+                        static_cast<double>(color.x),
+                        static_cast<double>(color.y),
+                        static_cast<double>(color.z),
+                        static_cast<double>(color.w)
+                    };
+                }
+                break;
+            }
+            case Property::Font: {
+                if (shared.font) {
+                    return {*shared.font};
+                }
+                break;
+            }
+            case Property::FontSize: {
+                if (shared.fontSize) {
+                    return {*shared.fontSize};
+                }
+                break;
+            }
+            case Property::LineHeight: {
+                if (shared.lineHeight) {
+                    return {static_cast<double>(*shared.lineHeight)};
+                }
+                break;
+            }
+            case Property::WhiteSpace: {
+                if (shared.whiteSpace) {
+                    return {static_cast<int64_t>(*shared.whiteSpace)};
+                }
+                break;
+            }
+            case Property::WordBreak: {
+                if (shared.wordBreak) {
+                    return {static_cast<int64_t>(*shared.wordBreak)};
+                }
+                break;
+            }
+            case Property::Text: {
+                if (node.text) {
+                    return {*node.text};
+                }
+                break;
+            }
+            case Property::Source: {
+                if (node.source) {
+                    return {*node.source};
+                }
+                break;
+            }
+            case Property::AnimateWidth: {
+                if (const auto& state = node.animations[animation::Animatable::Width]) {
+                    return {
+                        shared.width,
+                        state->end - state->start,
+                        static_cast<int64_t>(state->easing),
+                        std::get<Size>(state->initial)
+                    };
+                }
+                break;
+            }
+            case Property::AnimateHeight: {
+                if (const auto& state = node.animations[animation::Animatable::Height]) {
+                    return {
+                        shared.height,
+                        state->end - state->start,
+                        static_cast<int64_t>(state->easing),
+                        std::get<Size>(state->initial)
+                    };
+                }
+                break;
+            }
+            case Property::AnimateTranslate: {
+                const auto& state = node.animations[animation::Animatable::Translate];
+                if (state && shared.translate) {
+                    const simd_float2 target = *shared.translate;
+                    const simd_float2 initial = std::get<simd_float2>(state->initial);
+                    return {
+                        static_cast<double>(target.x),
+                        static_cast<double>(target.y),
+                        state->end - state->start,
+                        static_cast<int64_t>(state->easing),
+                        static_cast<double>(initial.x),
+                        static_cast<double>(initial.y)
+                    };
+                }
+                break;
+            }
+            case Property::AnimateOpacity: {
+                if (const auto& state = node.animations[animation::Animatable::Opacity]) {
+                    return {
+                        static_cast<double>(shared.opacity),
+                        state->end - state->start,
+                        static_cast<int64_t>(state->easing),
+                        static_cast<double>(std::get<float>(state->initial))
+                    };
+                }
+                break;
+            }
+            case Property::AnimateBackgroundColor: {
+                if (const auto& state = node.animations[animation::Animatable::BackgroundColor]) {
+                    const simd_float4 target = shared.backgroundColor;
+                    const simd_float4 initial = std::get<simd_float4>(state->initial);
+                    return {
+                        static_cast<double>(target.x),
+                        static_cast<double>(target.y),
+                        static_cast<double>(target.z),
+                        static_cast<double>(target.w),
+                        state->end - state->start,
+                        static_cast<int64_t>(state->easing),
+                        static_cast<double>(initial.x),
+                        static_cast<double>(initial.y),
+                        static_cast<double>(initial.z),
+                        static_cast<double>(initial.w)
+                    };
+                }
+                break;
+            }
+            case Property::AnimateColor: {
+                const auto& state = node.animations[animation::Animatable::Color];
+                if (state && shared.color) {
+                    const simd_float4 target = *shared.color;
+                    const simd_float4 initial = std::get<simd_float4>(state->initial);
+                    return {
+                        static_cast<double>(target.x),
+                        static_cast<double>(target.y),
+                        static_cast<double>(target.z),
+                        static_cast<double>(target.w),
+                        state->end - state->start,
+                        static_cast<int64_t>(state->easing),
+                        static_cast<double>(initial.x),
+                        static_cast<double>(initial.y),
+                        static_cast<double>(initial.z),
+                        static_cast<double>(initial.w)
+                    };
+                }
+                break;
+            }
+            case Property::ComputedX: {
+                return {static_cast<double>(node.box.x)};
+            }
+            case Property::ComputedY: {
+                return {static_cast<double>(node.box.y)};
+            }
+            case Property::ComputedWidth: {
+                return {static_cast<double>(node.box.width)};
+            }
+            case Property::ComputedHeight: {
+                return {static_cast<double>(node.box.height)};
+            }
+            case Property::ScrollOffset: {
+                return {static_cast<double>(node.scrollOffset.x), static_cast<double>(node.scrollOffset.y)};
+            }
+        }
+
+        return {};
+    }
 }

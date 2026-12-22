@@ -2,6 +2,7 @@
 #include "overloaded.hpp"
 #include <cstring>
 #include <mutex>
+#include <poll.h>
 #include <sys/socket.h>
 
 namespace transport {
@@ -25,15 +26,19 @@ namespace transport {
         return drained;
     }
 
-    std::expected<ConnectionID, ConnectionFailure> ConnectionManager::setup_shared() {
-        if (conns.contains(next_conn)) {
+    std::expected<std::pair<ConnectionID, ConnectionID>, ConnectionFailure> ConnectionManager::setup_shared() {
+        const ConnectionID first = next_conn;
+        const ConnectionID second = first + 1;
+        if (conns.contains(first) || conns.contains(second)) {
             return std::unexpected{ConnectionFailure::ManagerFull};
         }
 
-        const ConnectionID id = next_conn;
-        conns.emplace(id, std::make_unique<Log>());
-        ++next_conn;
-        return id;
+        auto a = std::make_shared<Log>();
+        auto b = std::make_shared<Log>();
+        conns.emplace(first, Shared{.incoming = b, .outgoing = a});
+        conns.emplace(second, Shared{.incoming = a, .outgoing = b});
+        next_conn += 2;
+        return std::pair{first, second};
     }
     
     std::expected<ConnectionID, ConnectionFailure> ConnectionManager::setup_ipc(int fd) {
@@ -49,8 +54,8 @@ namespace transport {
 
     void append(ConnectionManager& cm, ConnectionID connId, Frame&& frame) {
         std::visit(Overloaded{
-            [&](std::unique_ptr<Log>& log) {
-                log->append(std::move(frame));
+            [&](Shared& shared) {
+                shared.outgoing->append(std::move(frame));
             },
             [&](Socket& socket) {
                 socket.outgoing.insert(socket.outgoing.end(), frame.payload.begin(), frame.payload.end());
@@ -69,10 +74,22 @@ namespace transport {
         }, cm.conns.at(connId));
     }
 
+    void wait(ConnectionManager& cm, ConnectionID connId) {
+        std::visit(Overloaded{
+            [](Shared& shared) {
+                shared.incoming->wait();
+            },
+            [](Socket& socket) {
+                pollfd readable{.fd = socket.fd, .events = POLLIN};
+                poll(&readable, 1, -1);
+            },
+        }, cm.conns.at(connId));
+    }
+
     std::deque<Frame> drain(ConnectionManager& cm, ConnectionID connId) {
         return std::visit(Overloaded{
-            [](std::unique_ptr<Log>& log) {
-                return log->drain();
+            [](Shared& shared) {
+                return shared.incoming->drain();
             },
             [](Socket& socket) {
                 std::array<std::byte, 4096> buffer;

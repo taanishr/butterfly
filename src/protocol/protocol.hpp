@@ -47,6 +47,7 @@ enum class OperandTag : uint8_t {
 enum class Failure : uint8_t {
     NotText,
     LeafParent,
+    UnknownNode,
 };
 
 enum class Property : uint16_t {

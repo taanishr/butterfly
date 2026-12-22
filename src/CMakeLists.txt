@@ -62,6 +62,7 @@ set(GUI_SOURCES
     layout/sizing.cpp
     layout_test_scenes.cpp
     main.cpp
+    message_thread.cpp
     node_builder.cpp
     printers.cpp
     primitives/div.cpp
@@ -69,6 +70,7 @@ set(GUI_SOURCES
     primitives/svg.cpp
     primitives/text.cpp
     properties.cpp
+    protocol/framing.cpp
     protocol/serialization.cpp
     render_tree.cpp
     renderer.cpp
@@ -77,6 +79,7 @@ set(GUI_SOURCES
     text/bidi.cpp
     text/textShaper.cpp
     text/text_bidi.cpp
+    transport/transport.cpp
     tree_manager.cpp
     tree_node.cpp
     ui_context.cpp

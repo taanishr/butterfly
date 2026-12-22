@@ -599,4 +599,5 @@ namespace tree {
 
     void setProperty(RenderTree& tree, TreeNode& node, Property property, const std::vector<messages::Operand>& operands);
     void unsetProperty(RenderTree& tree, TreeNode& node, Property property);
+    std::vector<messages::Operand> readProperty(const NodeSnapshot& node, Property property);
 }

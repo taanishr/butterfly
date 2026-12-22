@@ -389,7 +389,11 @@ namespace tree {
                 .shared = node->shared,
                 .box = box,
                 .transform = node->transform,
-                .scrollOffset = node->scrollOffset
+                .scrollOffset = node->scrollOffset,
+                .zIndex = node->zIndex,
+                .text = getText(node),
+                .source = node->element->getSource(),
+                .animations = node->animations
             });
         }
 

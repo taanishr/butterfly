@@ -100,6 +100,9 @@ namespace elements {
             return false;
         }
         virtual void setSource(const std::string& path) {}
+        virtual std::optional<std::string> getSource() {
+            return std::nullopt;
+        }
         virtual bool preciseHitTest(simd_float2 point, const LayoutState& layout, const std::any& finalized) {
             return true;
         }
@@ -171,6 +174,13 @@ namespace elements {
             if constexpr (requires(E& value) { value.getDescriptor().path = path; }) {
                 element.getDescriptor().path = path;
             }
+        }
+
+        std::optional<std::string> getSource() override {
+            if constexpr (requires(E& value) { value.getDescriptor().path; }) {
+                return element.getDescriptor().path;
+            }
+            return std::nullopt;
         }
 
         bool isReplaced() const override {
