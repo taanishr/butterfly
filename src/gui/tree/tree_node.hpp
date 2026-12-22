@@ -143,13 +143,6 @@ namespace tree {
                 || shared.position == Position::Sticky;
         }
 
-
-        void attach_child(std::unique_ptr<TreeNode>&& child) {
-            if (!child) return;
-            child->parent = this;
-            children.push_back(std::move(child));
-        }
-
         bool contains(simd_float2 point) const {
             if (shared.pointerEvents == PointerEvents::None) {
                 return false;

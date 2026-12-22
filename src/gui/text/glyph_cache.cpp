@@ -66,11 +66,6 @@ FT_Face GlyphCache::getFace(const FontName& font)
     return face;
 }
 
-float GlyphCache::lineHeight(const FontName& font) {
-    std::unique_lock<std::shared_mutex> lock(cacheMutex);
-    return getFace(font)->size->metrics.height;
-}
-
 FontMetrics GlyphCache::metrics(const FontName& font, float fontSize) {
     std::unique_lock<std::shared_mutex> lock(cacheMutex);
     FT_Face face = getFace(font);
