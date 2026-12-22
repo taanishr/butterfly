@@ -38,15 +38,7 @@ public:
     
     MTL::Device* device;
     MTK::View* view;
-    FT_Library ft;
     gui::UIContext& ctx;
-    layout::LayoutEngine layoutEngine;
-    elements::DivProcessor<> divProcessor;
-    elements::ImageProcessor<> imgProcessor;
-    elements::TextProcessor<> txtProcessor;
-    elements::Div<> div;
-    elements::Image<> img;
-    elements::Text<> txt;
     tree::RenderTree rootTree;
 
     std::chrono::high_resolution_clock clock {};

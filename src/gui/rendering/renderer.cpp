@@ -23,14 +23,7 @@ Renderer::Renderer(MTL::Device* device, MTK::View* view):
     view{view},
     commandQueue(device->newCommandQueue()),
     frameSemaphore{MaxOutstandingFrameCount},
-    ctx{gui::ContextManager::getContext()},
-    layoutEngine{},
-    divProcessor{ctx},
-    div{ctx},
-    imgProcessor{ctx},
-    txtProcessor{ctx},
-    img{ctx},
-    txt{ctx},
+    ctx{gui::ContextManager::getContext()}, 
     rootTree{}
 {
     auto rootElem = elements::Div(ctx);
@@ -59,8 +52,6 @@ MTL::DepthStencilState* Renderer::getDefaultDepthStencilState()
 
 void Renderer::makeResources()
 {
-    FT_Init_FreeType(&(this->ft));
-
     tree::TreeStack::pushTree(&rootTree);
 }
 
@@ -159,5 +150,4 @@ Renderer& Renderer::active()
 
 Renderer::~Renderer() {
     commandQueue->release();
-    FT_Done_FreeType(ft);
 }

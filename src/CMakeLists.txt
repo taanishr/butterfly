@@ -64,7 +64,6 @@ set(GUI_SOURCES
     gui/primitives/svg.cpp
     gui/primitives/text.cpp
     gui/rendering/buffer_allocator.cpp
-    gui/rendering/color.cpp
     gui/rendering/renderer.cpp
     gui/rendering/sdf_helpers.cpp
     gui/server/interpreter.cpp
