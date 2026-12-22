@@ -60,7 +60,7 @@ The declarative syntax is inspired by React. Here's an example from one of my bo
     using gui::AlignItems;
     using gui::JustifyContent;
     using gui::BorderStyle;
-    using runtime::EventType;
+    using gui::EventType;
 
     constexpr simd_float4 desk        {0.941, 0.937, 0.925, 1.0};
     constexpr simd_float4 paper       {1.000, 1.000, 1.000, 1.0};

@@ -41,45 +41,50 @@ if(NOT METAL_COMPILER OR NOT METALLIB_LINKER)
 endif()
 
 set(GUI_SOURCES
-    MTKTexture_loader.cpp
-    buffer_allocator.cpp
-    color.cpp
-    context_manager.cpp
-    element.cpp
-    glyphCache.cpp
-    glyphs.cpp
-    index.cpp
-    instrumentation.cpp
-    inspector.cpp
-    layout/block.cpp
-    layout/flex.cpp
-    layout/grid.cpp
-    layout/inline.cpp
-    layout/inline_formatting.cpp
-    layout/margin_resolution.cpp
-    layout/resolver.cpp
-    layout/sizing.cpp
-    layout_test_scenes.cpp
-    main.cpp
-    node_builder.cpp
-    printers.cpp
-    primitives/div.cpp
-    primitives/image.cpp
-    primitives/svg.cpp
-    primitives/text.cpp
-    render_tree.cpp
-    renderer.cpp
-    sdf_helpers.cpp
-    swift_object.cpp
-    text/bidi.cpp
-    text/textShaper.cpp
-    text/text_bidi.cpp
-    tree_manager.cpp
-    tree_node.cpp
-    ui_context.cpp
-    window.cpp
+    abi/butterfly.cpp
+    gui/context/context_manager.cpp
+    gui/context/ui_context.cpp
+    gui/debug/inspector.cpp
+    gui/debug/inspector_runtime.cpp
+    gui/debug/instrumentation.cpp
+    gui/debug/printers.cpp
+    gui/layout/block.cpp
+    gui/layout/flex.cpp
+    gui/layout/grid.cpp
+    gui/layout/inline.cpp
+    gui/layout/inline_formatting.cpp
+    gui/layout/margin_resolution.cpp
+    gui/layout/resolver.cpp
+    gui/layout/sizing.cpp
+    gui/platform/macos/mtk_texture_loader.cpp
+    gui/platform/macos/swift_object.cpp
+    gui/platform/macos/window.cpp
+    gui/primitives/div.cpp
+    gui/primitives/image.cpp
+    gui/primitives/svg.cpp
+    gui/primitives/text.cpp
+    gui/rendering/buffer_allocator.cpp
+    gui/rendering/renderer.cpp
+    gui/rendering/sdf_helpers.cpp
+    gui/server/interpreter.cpp
+    gui/server/message_thread.cpp
+    gui/server/properties.cpp
+    gui/startup.cpp
+    gui/text/bidi.cpp
+    gui/text/glyph_cache.cpp
+    gui/text/glyphs.cpp
+    gui/text/text_bidi.cpp
+    gui/text/text_shaper.cpp
+    gui/tree/element.cpp
+    gui/tree/render_tree.cpp
+    gui/tree/tree_manager.cpp
+    gui/tree/tree_node.cpp
+    protocol/framing.cpp
+    protocol/serialization.cpp
+    transport/transport.cpp
 )
 
+set(METAL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/gui/rendering/shaders")
 set(METAL_SOURCES
     common.metal
     div_shaders.metal
@@ -95,12 +100,12 @@ foreach(shader IN LISTS METAL_SOURCES)
         OUTPUT "${air_file}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROJECT_BINARY_DIR}/shaders"
         COMMAND "${METAL_COMPILER}"
-            -c "${CMAKE_CURRENT_SOURCE_DIR}/${shader}"
+            -c "${METAL_SOURCE_DIR}/${shader}"
             -fmodules-cache-path="${PROJECT_BINARY_DIR}/module-cache"
             -o "${air_file}"
         DEPENDS
-            "${CMAKE_CURRENT_SOURCE_DIR}/${shader}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/common.metal"
+            "${METAL_SOURCE_DIR}/${shader}"
+            "${METAL_SOURCE_DIR}/common.metal"
         VERBATIM
     )
     list(APPEND METAL_AIR_FILES "${air_file}")
@@ -115,16 +120,26 @@ add_custom_command(
 )
 add_custom_target(gui_metallib DEPENDS "${GUI_METALLIB}")
 
-add_executable(gui ${GUI_SOURCES})
-add_dependencies(gui gui_apple_extensions gui_metallib)
+add_library(butterfly SHARED ${GUI_SOURCES})
+add_dependencies(butterfly gui_apple_extensions gui_metallib)
+set_target_properties(butterfly PROPERTIES
+    CXX_EXTENSIONS NO
+    LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
+)
 
-target_compile_features(gui PRIVATE cxx_std_26)
-set_target_properties(gui PROPERTIES
+add_executable(butterfly-gui gui/main.cpp)
+target_compile_features(butterfly-gui PRIVATE cxx_std_26)
+target_include_directories(butterfly-gui PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(butterfly-gui PRIVATE butterfly)
+set_target_properties(butterfly-gui PROPERTIES
     CXX_EXTENSIONS NO
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
 )
 
-target_compile_definitions(gui PRIVATE
+# NodeBuilder still includes GUI headers until it moves to the C ABI.
+add_library(gui_config INTERFACE)
+target_compile_features(gui_config INTERFACE cxx_std_26)
+target_compile_definitions(gui_config INTERFACE
     GUI_ENABLE_INSPECTOR=$<BOOL:${GUI_ENABLE_INSPECTOR}>
     GUI_ENABLE_INSTRUMENTATION=$<BOOL:${GUI_ENABLE_INSTRUMENTATION}>
     GUI_FRAME_WIDTH=${GUI_FRAME_WIDTH}
@@ -132,24 +147,25 @@ target_compile_definitions(gui PRIVATE
     _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE
 )
 
-target_compile_options(gui PRIVATE -fno-objc-arc)
+target_compile_options(gui_config INTERFACE -fno-objc-arc)
 
 if(GUI_PROFILE)
-    target_compile_options(gui PRIVATE -fno-omit-frame-pointer)
+    target_compile_options(gui_config INTERFACE -fno-omit-frame-pointer)
 endif()
 
 if(GUI_ASAN)
-    target_compile_options(gui PRIVATE -fsanitize=address -fno-omit-frame-pointer)
-    target_link_options(gui PRIVATE -fsanitize=address)
+    target_compile_options(gui_config INTERFACE -fsanitize=address -fno-omit-frame-pointer)
+    target_link_options(gui_config INTERFACE -fsanitize=address)
 endif()
 
-target_include_directories(gui PRIVATE
+target_include_directories(gui_config INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/include"
     "${METAL_CPP_ROOT}"
     "${METAL_CPP_EXTENSIONS_ROOT}"
 )
 
-target_link_libraries(gui PRIVATE
+target_link_libraries(gui_config INTERFACE
     PkgConfig::SheenBidi
     Freetype::Freetype
     PkgConfig::HarfBuzz
@@ -157,6 +173,12 @@ target_link_libraries(gui PRIVATE
     PNG::PNG
     BZip2::BZip2
     ZLIB::ZLIB
+)
+
+target_include_directories(butterfly PUBLIC "${PROJECT_SOURCE_DIR}/include")
+
+target_link_libraries(butterfly PRIVATE
+    gui_config
     "${APPKIT_EXTENSIONS_LIBRARY}"
     "${MTK_EXTENSIONS_LIBRARY}"
     "${METAL_FRAMEWORK}"
@@ -174,19 +196,12 @@ target_link_libraries(gui PRIVATE
     swiftAppKit
 )
 
-target_link_directories(gui PRIVATE
+target_link_directories(butterfly PRIVATE
     /usr/lib/swift
     /opt/homebrew/opt/llvm/lib/c++
 )
 
-target_link_options(gui PRIVATE
+target_link_options(butterfly PRIVATE
     "LINKER:-rpath,/usr/lib/swift"
     "LINKER:-rpath,/opt/homebrew/opt/llvm/lib/c++"
-)
-
-add_custom_target(run
-    COMMAND "$<TARGET_FILE:gui>"
-    DEPENDS gui
-    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
-    USES_TERMINAL
 )
