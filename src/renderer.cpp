@@ -79,6 +79,7 @@ void Renderer::registerInspector(Inspector::Inspector& inspector)
 void Renderer::draw() {
     rootTree.animationManager.advance(std::chrono::duration<double>(clock.now().time_since_epoch()).count());
     auto frameInfo = getFrameInfo();
+    auto appliedWrites = rootTree.applyWrites(ctx);
     if (!rootTree.requiresFrame(frameInfo)) return;
 
     instrumentation::FrameTimer frameTimer{ctx.frameIndex};
@@ -102,6 +103,7 @@ void Renderer::draw() {
         instrumentation::PhaseTimer timer{instrumentation::Phase::Update};
         rootTree.update(frameInfo, frameIndex);
     }
+    appliedWrites.reset();
     
     {
         instrumentation::PhaseTimer timer{instrumentation::Phase::DrawableWait};

@@ -96,6 +96,9 @@ namespace elements {
         virtual bool isReplaced() const {
             return false;
         }
+        virtual bool isLeaf() const {
+            return false;
+        }
         virtual void setSource(const std::string& path) {}
         virtual bool preciseHitTest(simd_float2 point, const LayoutState& layout, const std::any& finalized) {
             return true;
@@ -173,6 +176,13 @@ namespace elements {
         bool isReplaced() const override {
             if constexpr (requires(const E& value) { value.isReplaced(); }) {
                 return element.isReplaced();
+            }
+            return false;
+        }
+
+        bool isLeaf() const override {
+            if constexpr (requires { E::isLeaf; }) {
+                return E::isLeaf;
             }
             return false;
         }

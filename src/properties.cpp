@@ -1,7 +1,7 @@
 #include "properties.hpp"
 
 namespace tree {
-    using operations::Operand;
+    using messages::Operand;
 
     void setProperty(RenderTree& tree, TreeNode& node, Property property, const std::vector<Operand>& operands) {
         switch (property) {
@@ -479,6 +479,12 @@ namespace tree {
                 );
                 break;
             }
+            case Property::ComputedX:
+            case Property::ComputedY:
+            case Property::ComputedWidth:
+            case Property::ComputedHeight:
+            case Property::ScrollOffset:
+                break;
         }
     }
 
@@ -826,6 +832,12 @@ namespace tree {
                 node.animations[animation::Animatable::Color].reset();
                 break;
             }
+            case Property::ComputedX:
+            case Property::ComputedY:
+            case Property::ComputedWidth:
+            case Property::ComputedHeight:
+            case Property::ScrollOffset:
+                break;
         }
     }
 }

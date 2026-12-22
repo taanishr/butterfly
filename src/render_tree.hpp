@@ -5,9 +5,13 @@
 #include "layout/grid.hpp"
 #include "instrumentation.hpp"
 #include "layout/layout.hpp"
+#include "protocol/messages.hpp"
 #include "renderer_constants.hpp"
+#include <atomic>
 #include <source_location>
 #include <unordered_map>
+#include <variant>
+#include <vector>
 
 namespace tree {
     using elements::ElementType;
@@ -16,6 +20,23 @@ namespace tree {
     using layout::Constraints;
     using layout::LayoutEngine;
     using runtime::UIContext;
+
+    using WriteResult = std::variant<std::monostate, uint64_t, Failure>;
+
+    struct WriteChannel {
+        std::vector<messages::Write> writes;
+        std::vector<WriteResult> results;
+        std::atomic<bool> ready{false};
+    };
+
+    struct ReleaseWrites {
+        void operator()(WriteChannel* channel) const {
+            channel->ready.store(false);
+            channel->ready.notify_one();
+        }
+    };
+
+    using AppliedWrites = std::unique_ptr<WriteChannel, ReleaseWrites>;
 
     struct RenderTree {
         template<ElementType E, typename P>
@@ -29,6 +50,7 @@ namespace tree {
         TreeNode* getRoot() { return elementTree.get(); }
         
         bool requiresFrame(const FrameInfo& frameInfo) const;
+        AppliedWrites applyWrites(UIContext& ctx);
         void update(const FrameInfo& frameInfo, uint64_t frameIndex);
         void render(MTL::RenderCommandEncoder* encoder); 
         void markDirty(std::source_location source = std::source_location::current());
@@ -77,6 +99,7 @@ namespace tree {
         animation::AnimationManager animationManager;
         std::unordered_map<uint64_t, TreeNode*> nodesById;
         std::unordered_map<uint64_t, std::unique_ptr<TreeNode>> detachedNodes;
+        WriteChannel writeChannel;
     private:
         bool isFrameInfoChanged(const FrameInfo& frameInfo) const;
         ConstraintsKey makeConstraintsKey(const Constraints& constraints) const;

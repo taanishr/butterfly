@@ -1,27 +1,27 @@
-#include "msg.h"
+#include "transport.hpp"
 #include "overloaded.hpp"
 #include <cstring>
 #include <mutex>
 #include <sys/socket.h>
 
-namespace messages {
-    void Log::append(Message&& message) {
+namespace transport {
+    void Log::append(Frame&& frame) {
         std::lock_guard lock{mutex};
-        messages.push_back(std::move(message));
+        frames.push_back(std::move(frame));
         ready.notify_one();
     }
 
     void Log::wait() {
         std::unique_lock lock{mutex};
-        while (messages.empty()) {
+        while (frames.empty()) {
             ready.wait(lock);
         }
     }
 
-    std::deque<Message> Log::drain() {
+    std::deque<Frame> Log::drain() {
         std::lock_guard lock{mutex};
-        std::deque<Message> drained;
-        drained.swap(messages);
+        std::deque<Frame> drained;
+        drained.swap(frames);
         return drained;
     }
 
@@ -47,13 +47,13 @@ namespace messages {
         return id;
     }
 
-    void append(ConnectionManager& cm, ConnectionID connId, Message&& message) {
+    void append(ConnectionManager& cm, ConnectionID connId, Frame&& frame) {
         std::visit(Overloaded{
             [&](std::unique_ptr<Log>& log) {
-                log->append(std::move(message));
+                log->append(std::move(frame));
             },
             [&](Socket& socket) {
-                socket.outgoing.insert(socket.outgoing.end(), message.payload.begin(), message.payload.end());
+                socket.outgoing.insert(socket.outgoing.end(), frame.payload.begin(), frame.payload.end());
 
                 size_t sent = 0;
                 while (sent < socket.outgoing.size()) {
@@ -69,7 +69,7 @@ namespace messages {
         }, cm.conns.at(connId));
     }
 
-    std::deque<Message> drain(ConnectionManager& cm, ConnectionID connId) {
+    std::deque<Frame> drain(ConnectionManager& cm, ConnectionID connId) {
         return std::visit(Overloaded{
             [](std::unique_ptr<Log>& log) {
                 return log->drain();
@@ -84,7 +84,7 @@ namespace messages {
                     socket.pending.insert(socket.pending.end(), buffer.begin(), buffer.begin() + result);
                 }
 
-                std::deque<Message> drained;
+                std::deque<Frame> drained;
                 size_t offset = 0;
                 while (socket.pending.size() - offset >= sizeof(Header)) {
                     Header header;
@@ -99,7 +99,7 @@ namespace messages {
                     }
 
                     const auto start = socket.pending.begin() + offset;
-                    drained.push_back(Message{.payload = {start, start + header.length}});
+                    drained.push_back(Frame{.payload = {start, start + header.length}});
                     offset += header.length;
                 }
 

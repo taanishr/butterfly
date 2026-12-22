@@ -6,7 +6,7 @@
 #include "primitives/svg.hpp"
 #include "primitives/text.hpp"
 #include "properties.hpp"
-#include "protocol.hpp"
+#include "protocol/protocol.hpp"
 #include <algorithm>
 #include <memory>
 
@@ -83,43 +83,66 @@ namespace tree {
         tree.markDirty(parent, layoutDirtyBits() | DirtyBits::PaintOrder);
     }
 
-    TreeNode* findNode(RenderTree& tree, const std::unordered_map<uint64_t, uint64_t>& createdIds, const operations::NodeID& id) {
+    TreeNode* findNode(RenderTree& tree, const std::unordered_map<uint64_t, uint64_t>& createdIds, const messages::NodeID& id) {
         return std::visit(Overloaded{
-            [&](const operations::Known& known) { return tree.nodesById.at(known.id); },
-            [&](const operations::Unknown& unknown) { return tree.nodesById.at(createdIds.at(unknown.id)); },
+            [&](const messages::Known& known) { return tree.nodesById.at(known.id); },
+            [&](const messages::Unknown& unknown) { return tree.nodesById.at(createdIds.at(unknown.id)); },
         }, id);
     }
 
-    std::unordered_map<uint64_t, uint64_t> interpret(UIContext& ctx, RenderTree& tree, const std::vector<operations::Operation>& ops) {
+    std::vector<WriteResult> interpret(UIContext& ctx, RenderTree& tree, const std::vector<messages::Write>& writes) {
         std::unordered_map<uint64_t, uint64_t> createdIds;
+        std::vector<WriteResult> results;
+        results.reserve(writes.size());
 
-        for (const auto& operation : ops) {
-            std::visit(Overloaded{
-                [&](const operations::Create& op) {
+        for (const auto& write : writes) {
+            results.push_back(std::visit(Overloaded{
+                [&](const messages::Create& op) -> WriteResult {
                     auto node = createNode(ctx, op.kind);
                     const uint64_t id = node->id;
                     createdIds[op.local.id] = id;
                     tree.nodesById[id] = node.get();
                     tree.detachedNodes[id] = std::move(node);
+                    return id;
                 },
-                [&](const operations::SetProperty& op) {
-                    setProperty(tree, *findNode(tree, createdIds, op.node), op.property, op.operands);
+                [&](const messages::SetProperty& op) -> WriteResult {
+                    auto* node = findNode(tree, createdIds, op.node);
+                    if (op.property == Property::Text && !getText(node)) {
+                        return Failure::NotText;
+                    }
+
+                    setProperty(tree, *node, op.property, op.operands);
+                    return {};
                 },
-                [&](const operations::Unset& op) {
-                    unsetProperty(tree, *findNode(tree, createdIds, op.node), op.property);
+                [&](const messages::Unset& op) -> WriteResult {
+                    auto* node = findNode(tree, createdIds, op.node);
+                    if (op.property == Property::Text && !getText(node)) {
+                        return Failure::NotText;
+                    }
+
+                    unsetProperty(tree, *node, op.property);
+                    return {};
                 },
-                [&](const operations::Append& op) {
-                    append(tree, findNode(tree, createdIds, op.parent), findNode(tree, createdIds, op.child));
+                [&](const messages::Append& op) -> WriteResult {
+                    auto* parent = findNode(tree, createdIds, op.parent);
+                    if (parent->element->isLeaf()) {
+                        return Failure::LeafParent;
+                    }
+
+                    append(tree, parent, findNode(tree, createdIds, op.child));
+                    return {};
                 },
-                [&](const operations::Insert& op) {
+                [&](const messages::Insert& op) -> WriteResult {
                     insert(tree, findNode(tree, createdIds, op.position), findNode(tree, createdIds, op.child));
+                    return {};
                 },
-                [&](const operations::Remove& op) {
+                [&](const messages::Remove& op) -> WriteResult {
                     tree.removeNode(findNode(tree, createdIds, op.node));
+                    return {};
                 },
-            }, operation);
+            }, write));
         }
 
-        return createdIds;
+        return results;
     }
 }

@@ -7,7 +7,7 @@
 #include <variant>
 #include <vector>
 
-namespace operations {
+namespace messages {
     // global id; used to reference items across batches once set by the gui thread
     struct Known {
         uint64_t id;
@@ -51,5 +51,28 @@ namespace operations {
         NodeID node;
     };
 
-    using Operation = std::variant<Create, SetProperty, Unset, Append, Insert, Remove>;
+    struct Read {
+        NodeID node;
+        Property property;
+    };
+
+    struct EOS {};
+
+    struct Created {
+        Known node;
+    };
+
+    struct Value {
+        std::vector<Operand> operands;
+    };
+
+    struct Applied {};
+
+    struct Failed {
+        Failure reason;
+    };
+
+    using Write = std::variant<Create, SetProperty, Unset, Append, Insert, Remove>;
+    using Ack = std::variant<Created, Value, Applied, Failed>;
+    using Message = std::variant<Write, Read, EOS, Ack>;
 }

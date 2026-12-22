@@ -1,6 +1,7 @@
 #include "render_tree.hpp"
 #include "context_manager.hpp"
 #include "hash_combine.hpp"
+#include "interpreter.hpp"
 #include "layout/layout.hpp"
 #include "layout/sizing.hpp"
 #include "layout/style.hpp"
@@ -346,6 +347,16 @@ namespace tree {
         for (auto& child : node->children) {
             resolveInheritedProperties(child.get());
         }
+    }
+
+    AppliedWrites RenderTree::applyWrites(UIContext& ctx) {
+        if (!writeChannel.ready.load()) {
+            return nullptr;
+        }
+
+        writeChannel.results = interpret(ctx, *this, writeChannel.writes);
+        writeChannel.writes.clear();
+        return AppliedWrites{&writeChannel};
     }
 
     // I have a render cache, develop some sort of caching policy that makes these useful

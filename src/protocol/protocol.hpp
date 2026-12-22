@@ -2,15 +2,27 @@
 
 #include <cstdint>
 
-enum class Op : uint16_t {
+enum class MessageTag : uint8_t {
+    Write,
+    Read,
+    EOS, // end of stream
+    Ack,
+};
+
+enum class WriteTag : uint8_t {
     Create,
     SetProperty,
     Unset,
     Append,
     Insert,
     Remove,
-    Read,
-    EOS, // end of stream
+};
+
+enum class AckTag : uint8_t {
+    Created,
+    Value,
+    Applied,
+    Failed,
 };
 
 enum class ElementKind : uint16_t {
@@ -30,6 +42,11 @@ enum class OperandTag : uint8_t {
     Float,
     Size,
     String,
+};
+
+enum class Failure : uint8_t {
+    NotText,
+    LeafParent,
 };
 
 enum class Property : uint16_t {
@@ -117,4 +134,9 @@ enum class Property : uint16_t {
     AnimateOpacity,
     AnimateBackgroundColor,
     AnimateColor,
+    ComputedX,
+    ComputedY,
+    ComputedWidth,
+    ComputedHeight,
+    ScrollOffset,
 };

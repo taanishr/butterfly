@@ -69,6 +69,7 @@ set(GUI_SOURCES
     primitives/svg.cpp
     primitives/text.cpp
     properties.cpp
+    protocol/serialization.cpp
     render_tree.cpp
     renderer.cpp
     sdf_helpers.cpp

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "operation.hpp"
 #include "primitives/text.hpp"
-#include "protocol.h"
+#include "protocol/messages.hpp"
+#include "protocol/protocol.hpp"
 #include "render_tree.hpp"
 #include "simd_helpers.hpp"
 #include <algorithm>
@@ -597,6 +597,6 @@ namespace tree {
         apply<Property::Color>(tree, node, std::optional<simd_float4>{target});
     }
 
-    void setProperty(RenderTree& tree, TreeNode& node, Property property, const std::vector<operations::Operand>& operands);
+    void setProperty(RenderTree& tree, TreeNode& node, Property property, const std::vector<messages::Operand>& operands);
     void unsetProperty(RenderTree& tree, TreeNode& node, Property property);
 }

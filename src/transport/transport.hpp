@@ -18,32 +18,32 @@
 #include <vector>
 
 
-// how are messages going to work?
+// how are frames going to work?
 
-namespace messages {
-    // enum class MessageDomain {
+namespace transport {
+    // enum class FrameDomain {
     //     Shared, // same process; diff threads
     //     Interprocess, // inter process communication
     // };
 
 
-    // header for messages
+    // header for frames
     struct Header {
         uint32_t length;
         uint32_t id;
     };
 
-    // message abstraction
-    struct Message {
+    // frame abstraction
+    struct Frame {
         std::vector<std::byte> payload;
     };
 
     struct Log {
-        void append(Message&& message);
-        std::deque<Message> drain();
+        void append(Frame&& frame);
+        std::deque<Frame> drain();
         void wait();
 
-        std::deque<Message> messages;
+        std::deque<Frame> frames;
         std::mutex mutex;
         std::condition_variable ready;
     };
@@ -77,12 +77,12 @@ namespace messages {
     };
 
     /*  
-        looks up the connection and sends one message. On an fd it writes the length and bytes. On a queue it pushes the message under the lock.
+        looks up the connection and sends one frame. On an fd it writes the length and bytes. On a queue it pushes the frame under the lock.
     */
-    void append(ConnectionManager& cm, ConnectionID connId, Message&& message);
+    void append(ConnectionManager& cm, ConnectionID connId, Frame&& frame);
 
     /*
-        change ret type, but return all available messages you see
+        change ret type, but return all available frames you see
     */
-    std::deque<Message> drain(ConnectionManager& cm, ConnectionID connId);
+    std::deque<Frame> drain(ConnectionManager& cm, ConnectionID connId);
 }
