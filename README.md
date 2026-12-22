@@ -51,154 +51,80 @@ Super smooth text, unicode support, bidi support
 
 And a much more (with more to come too).
 
-The declarative syntax is inspired by React. Here's an example from one of my border test cases:
+The declarative syntax is inspired by React. Here's an example counter in C++:
 
-```
-    using S = gui::Size;
-    using gui::Display;
-    using gui::FlexDirection;
-    using gui::AlignItems;
-    using gui::JustifyContent;
-    using gui::BorderStyle;
-    using gui::EventType;
+```cpp
+#include <butterfly.hpp>
+#include <format>
 
-    constexpr simd_float4 desk        {0.941, 0.937, 0.925, 1.0};
-    constexpr simd_float4 paper       {1.000, 1.000, 1.000, 1.0};
-    constexpr simd_float4 cream       {0.992, 0.973, 0.925, 1.0};
-    constexpr simd_float4 ink         {0.129, 0.129, 0.153, 1.0};
-    constexpr simd_float4 muted       {0.478, 0.478, 0.510, 1.0};
-    constexpr simd_float4 rule        {0.871, 0.863, 0.839, 1.0};
-    constexpr simd_float4 tangerine   {1.000, 0.502, 0.200, 1.0};
-    constexpr simd_float4 grape       {0.435, 0.271, 0.831, 1.0};
-    constexpr simd_float4 mint        {0.180, 0.741, 0.545, 1.0};
-    constexpr simd_float4 slate       {0.239, 0.271, 0.325, 1.0};
-    constexpr simd_float4 umbraSoft   {0.0, 0.0, 0.0, 0.16};
+void index() {
+    using namespace gui;
 
-    constexpr auto butterflyPath = "/Users/treja/projects/gui/assets/butterfly.png";
+    auto label = text("clicked 0 times");
 
-    auto caption = [&](const char* title, const char* spec) {
-        return div()
-            .display(Display::Flex)
-            .flexDirection(FlexDirection::Col)
-            .flexGap(S::px(3))
-        (
-            text(title).font(ArialBold).fontSize(S::pt(12)).color(ink),
-            text(spec).font(SFMono).fontSize(S::pt(9)).color(muted)
-        );
-    };
-
-    auto cell = [&](auto&& subject, const char* title, const char* spec) {
-        return div()
-            .width(S::px(220))
-            .display(Display::Flex)
-            .flexDirection(FlexDirection::Col)
-            .alignItems(AlignItems::Center)
-            .flexGap(S::px(18))
-            .paddingTop(S::px(24))
-            .paddingBottom(S::px(12))
-        (
-            subject,
-            caption(title, spec)
-        );
-    };
-
-    auto swatch = [&](simd_float4 fill, float width, BorderStyle style, simd_float4 stroke = ink) {
-        return div(S::px(140), S::px(100), fill)
-            .borderWidth(S::px(width))
-            .borderStyle(style)
-            .borderColor(stroke);
-    };
-
-    div(S::percent(1.0), S::percent(1.0), desk)
-        .padding(S::px(36))
-        .overflow(gui::Overflow::Scroll)
+    div(Size::percent(1), Size::percent(1), simd_float4{0.06, 0.07, 0.10, 1})
+        .display(Display::Flex)
+        .alignItems(AlignItems::Center)
+        .justifyContent(JustifyContent::Center)
     (
         div()
-            .display(Display::Flex)
-            .flexDirection(FlexDirection::Col)
-            .flexGap(S::px(8))
-            .marginBottom(S::px(28))
+            .padding(Size::px(20))
+            .cornerRadius(Size::px(12))
+            .backgroundColor(simd_float4{0.44, 0.91, 0.80, 1})
+            .font("/System/Library/Fonts/Supplemental/Arial.ttf")
+            .fontSize(Size::pt(18))
+            .color(simd_float4{0.08, 0.09, 0.11, 1})
+            .addEventListener(EventType::Click, [label, count = 0](auto&, Event&) mutable {
+                label.text(std::format("clicked {} times", ++count));
+            })
         (
-            text("STROKES").font(DINAlternateBold).fontSize(S::pt(26)).color(ink),
-            text("border-style on divs and images · click the last card to cycle its style")
-                .font(SFMono).fontSize(S::pt(11)).color(muted)
-        ),
-        div().height(S::px(1)).color(rule)(),
-
-        div()
-            .display(Display::Flex)
-            .flexWrap(gui::FlexWrap::Wrap)
-            .flexGap(S::px(12))
-            .justifyContent(JustifyContent::Center)
-        (
-            cell(swatch(paper, 1, BorderStyle::Solid).cornerRadius(S::px(12))(),
-                "Solid hairline", "1 solid · r12"),
-            cell(swatch(cream, 6, BorderStyle::Solid)(),
-                "Solid thick", "6 solid · sharp"),
-            cell(swatch(paper, 1, BorderStyle::Dashed)(),
-                "Dashed hairline", "1 dashed · sharp"),
-            cell(swatch(paper, 3, BorderStyle::Dashed).cornerRadius(S::px(12))(),
-                "Dashed", "3 dashed · r12"),
-            cell(swatch(cream, 6, BorderStyle::Dashed, grape).cornerRadius(S::px(50))(),
-                "Dashed pill", "6 dashed · r50"),
-            cell(swatch(paper, 3, BorderStyle::Dashed, tangerine).cornerRadius(S::percent(0.5))(),
-                "Dashed ellipse", "3 dashed · r50%"),
-            cell(swatch(paper, 4, BorderStyle::Dashed, slate)
-                    .cornerRadiusTopLeft(S::px(48))
-                    .cornerRadiusTopRight(S::px(4))
-                    .cornerRadiusBottomRight(S::px(30))
-                    .cornerRadiusBottomLeft(S::px(0))(),
-                "Dashed uneven", "4 dashed · 48 4 30 0"),
-            cell(swatch(paper, 2, BorderStyle::Dotted).cornerRadius(S::px(8))(),
-                "Dotted", "2 dotted · r8"),
-            cell(swatch(cream, 6, BorderStyle::Dotted, mint).cornerRadius(S::px(20))(),
-                "Dotted thick", "6 dotted · r20"),
-            cell(swatch(paper, 5, BorderStyle::Dotted, grape).cornerRadius(S::percent(0.5))(),
-                "Dotted ellipse", "5 dotted · r50%"),
-            cell(swatch(paper, 6, BorderStyle::Double).cornerRadius(S::px(10))(),
-                "Double", "6 double · r10"),
-            cell(swatch(cream, 3, BorderStyle::Double, slate)(),
-                "Double thin", "3 double · sharp"),
-            cell(swatch(paper, 3, BorderStyle::Dashed)
-                    .cornerRadius(S::px(12))
-                    .shadowOffsetY(S::px(8))
-                    .shadowBlur(S::px(24))
-                    .shadowColor(umbraSoft)(),
-                "Dashed + shadow", "3 dashed · 0 8 24"),
-            cell(image(butterflyPath, S::px(140), S::px(100))
-                    .cornerRadius(S::px(12))
-                    .borderWidth(S::px(4))
-                    .borderStyle(BorderStyle::Dotted)
-                    .borderColor(paper),
-                "Image dotted", "4 dotted · r12"),
-            cell(image(butterflyPath, S::px(140), S::px(100))
-                    .cornerRadius(S::px(12))
-                    .borderWidth(S::px(3))
-                    .borderStyle(BorderStyle::Dashed)
-                    .borderColor(ink),
-                "Image dashed", "3 dashed · r12"),
-            cell(swatch(mint, 4, BorderStyle::Solid, ink)
-                    .cornerRadius(S::px(14))
-                    .display(Display::Flex)
-                    .alignItems(AlignItems::Center)
-                    .justifyContent(JustifyContent::Center)
-                    .addEventListener(EventType::Click, [](auto& node, Event&) {
-                        switch (node.borderStyle()) {
-                            case BorderStyle::Solid:  node.borderStyle(BorderStyle::Dashed); break;
-                            case BorderStyle::Dashed: node.borderStyle(BorderStyle::Dotted); break;
-                            case BorderStyle::Dotted: node.borderStyle(BorderStyle::Double); break;
-                            case BorderStyle::Double: node.borderStyle(BorderStyle::Solid); break;
-                        }
-                    })
-                (
-                    text("click me").font(ArialBold).fontSize(S::pt(12)).color(paper)
-                ),
-                "Interactive", "click: solid → dashed → dotted → double")
+            label
         )
     );
+}
+
+int main() {
+    butterfly::run(index);
+}
 ```
 
-I hope to launch bindings in some interpreted language one day; it's quite annoying to not have hot-swapping. And also the syntax is abhorrent for, you know, writing UIs.
+Here's the same counter using the experimental ts bidning:
+
+```tsx
+import { render } from "butterfly";
+import { useState } from "react";
+
+function Counter() {
+    const [count, setCount] = useState(0);
+
+    return (
+        <div
+            width="100%"
+            height="100%"
+            backgroundColor="#0f1219"
+            display="flex"
+            alignItems="center"
+            justifyContent="center"
+        >
+            <div
+                padding={20}
+                cornerRadius={12}
+                backgroundColor="#70e8cc"
+                font="/System/Library/Fonts/Supplemental/Arial.ttf"
+                fontSize="18pt"
+                color="#14171c"
+                onClick={() => setCount((count) => count + 1)}
+            >
+                {`clicked ${count} times`}
+            </div>
+        </div>
+    );
+}
+
+render(<Counter />);
+```
+
+For something bigger, the same settings page is written in both: [C++](examples/settings.cpp) and [TypeScript](bindings/js/examples/settings.tsx).
 
 ## Building
 I can tell you about every line of code in this codebase; except the CMake and build scripts. Those are totally vibe slopped. That being said, I've vibe slopped a few useful build scripts:
