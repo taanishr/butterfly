@@ -1,45 +1,27 @@
-#include "layout_test_scenes.hpp"
-
 #include <butterfly.hpp>
-#include "gui/text/fonts.hpp"
-#include "gui/tree/tree_manager.hpp"
 
 #include <array>
 #include <fstream>
 #include <limits>
 #include <print>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace layout_test::scenes {
     namespace {
-        constexpr std::array sceneNames{
-            std::string_view{"phase-a-shrink"},
-            std::string_view{"auto-percent-width"},
-            std::string_view{"music-player"},
-            std::string_view{"intrinsic-sizing"},
-            std::string_view{"sizing"},
-            std::string_view{"justify-items"},
-            std::string_view{"complex"},
-        };
+        using gui::span;
 
-        tree::TreeNode* newestRootChild(size_t previousCount) {
-            auto* root = tree::TreeStack::getCurrentTree()->getRoot();
-            return root->children.size() == previousCount + 1
-                ? root->children.back().get()
-                : nullptr;
-        }
+        const std::string Arial = "/System/Library/Fonts/Supplemental/Arial.ttf";
+        const std::string ArialBold = "/System/Library/Fonts/Supplemental/Arial Bold.ttf";
 
-        tree::TreeNode* musicPlayer() {
+        gui::Div musicPlayer() {
             using S = gui::Size;
             using gui::div;
             using gui::text;
             using gui::Event;
 
-            auto* root = tree::TreeStack::getCurrentTree()->getRoot();
-            const size_t previousCount = root->children.size();
-
-            div(S::percent(1.0), S::percent(1.0), simd_float4{0.09,0.09,0.11,1.0})
+            return div(S::percent(1.0), S::percent(1.0), simd_float4{0.09,0.09,0.11,1.0})
                 .display(gui::Display::Flex)
                 .flexDirection(gui::FlexDirection::Col)
                 .paddingTop(S::px(28))
@@ -66,15 +48,15 @@ namespace layout_test::scenes {
                             .alignItems(gui::AlignItems::Center)
                             .justifyContent(gui::JustifyContent::Center)
                         (
-                            elements::span().fontSize(S::pt(20)).color(simd_float4{1.0,1.0,1.0,1.0})(text("♪"))
+                            span().fontSize(S::pt(20)).color(simd_float4{1.0,1.0,1.0,1.0})(text("♪"))
                         ),
                         div()
                             .display(gui::Display::Flex)
                             .flexDirection(gui::FlexDirection::Col)
                             .flexGap(S::px(3))
                         (
-                            elements::span().fontSize(S::pt(14)).font(ArialBold).color(simd_float4{0.92,0.92,0.94,1.0})(text("Endless Reverie")),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("Glass Prism  ·  Mirrors"))
+                            span().fontSize(S::pt(14)).font(ArialBold).color(simd_float4{0.92,0.92,0.94,1.0})(text("Endless Reverie")),
+                            span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("Glass Prism  ·  Mirrors"))
                         )
                     ),
                     div()
@@ -88,7 +70,7 @@ namespace layout_test::scenes {
                             .alignItems(gui::AlignItems::Center)
                             .justifyContent(gui::JustifyContent::Center)
                         (
-                            elements::span().fontSize(S::pt(11)).color(simd_float4{0.65,0.65,0.70,1.0})(text("|<"))
+                            span().fontSize(S::pt(11)).color(simd_float4{0.65,0.65,0.70,1.0})(text("|<"))
                         ),
                         div(S::px(44), S::px(44), simd_float4{0.18,0.72,0.56,1.0})
                             .cornerRadius(S::px(22))
@@ -96,7 +78,7 @@ namespace layout_test::scenes {
                             .alignItems(gui::AlignItems::Center)
                             .justifyContent(gui::JustifyContent::Center)
                         (
-                            elements::span().fontSize(S::pt(15)).font(ArialBold).color(simd_float4{1.0,1.0,1.0,1.0})(text("||"))
+                            span().fontSize(S::pt(15)).font(ArialBold).color(simd_float4{1.0,1.0,1.0,1.0})(text("||"))
                         ),
                         div(S::px(32), S::px(32), simd_float4{0.20,0.20,0.24,1.0})
                             .cornerRadius(S::px(16))
@@ -104,7 +86,7 @@ namespace layout_test::scenes {
                             .alignItems(gui::AlignItems::Center)
                             .justifyContent(gui::JustifyContent::Center)
                         (
-                            elements::span().fontSize(S::pt(11)).color(simd_float4{0.65,0.65,0.70,1.0})(text(">|"))
+                            span().fontSize(S::pt(11)).color(simd_float4{0.65,0.65,0.70,1.0})(text(">|"))
                         )
                     ),
                     div()
@@ -112,14 +94,14 @@ namespace layout_test::scenes {
                         .alignItems(gui::AlignItems::Center)
                         .flexGap(S::px(10))
                     (
-                        elements::span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("2:14")),
+                        span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("2:14")),
                         div(S::px(100), S::px(4), simd_float4{0.24,0.24,0.28,1.0})
                             .cornerRadius(S::px(2))
                         (
                             div(S::px(48), S::px(4), simd_float4{0.18,0.72,0.56,1.0})
                                 .cornerRadius(S::px(2))()
                         ),
-                        elements::span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("4:38"))
+                        span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("4:38"))
                     )
                 ),
                 // ── Body ──
@@ -147,8 +129,8 @@ namespace layout_test::scenes {
                             .alignItems(gui::AlignItems::Center)
                             .justifyContent(gui::JustifyContent::SpaceBetween)
                         (
-                            elements::span().fontSize(S::pt(10)).font(ArialBold).color(simd_float4{0.38,0.38,0.44,1.0})(text("PLAYLIST")),
-                            elements::span().fontSize(S::pt(10)).color(simd_float4{0.38,0.38,0.44,1.0})(text("12 tracks"))
+                            span().fontSize(S::pt(10)).font(ArialBold).color(simd_float4{0.38,0.38,0.44,1.0})(text("PLAYLIST")),
+                            span().fontSize(S::pt(10)).color(simd_float4{0.38,0.38,0.44,1.0})(text("12 tracks"))
                         ),
                         // 01 – active
                         div(S::percent(1.0), S::px(52), simd_float4{0.14,0.22,0.20,1.0})
@@ -157,10 +139,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.18,0.72,0.56,1.0})(text("01")),
-                                elements::span().fontSize(S::pt(13)).font(ArialBold).color(simd_float4{0.18,0.72,0.56,1.0})(text("Endless Reverie"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.18,0.72,0.56,1.0})(text("01")),
+                                span().fontSize(S::pt(13)).font(ArialBold).color(simd_float4{0.18,0.72,0.56,1.0})(text("Endless Reverie"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.18,0.72,0.56,1.0})(text("4:38"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.18,0.72,0.56,1.0})(text("4:38"))
                         ),
                         // 02
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -169,10 +151,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("02")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Crystalline"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("02")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Crystalline"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("3:52"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("3:52"))
                         ),
                         // 03
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -181,10 +163,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("03")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Pale Shore"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("03")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Pale Shore"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("5:14"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("5:14"))
                         ),
                         // 04
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -193,10 +175,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("04")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Inversion"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("04")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Inversion"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("4:07"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("4:07"))
                         ),
                         // 05
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -205,10 +187,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("05")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Soft Architecture"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("05")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Soft Architecture"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("6:21"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("6:21"))
                         ),
                         // 06
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -217,10 +199,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("06")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Between Frames"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("06")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Between Frames"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("3:44"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("3:44"))
                         ),
                         // 07
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -229,10 +211,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("07")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Nocturne Loop"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("07")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Nocturne Loop"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("4:58"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("4:58"))
                         ),
                         // 08
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -241,10 +223,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("08")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Refract"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("08")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Refract"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("3:30"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("3:30"))
                         ),
                         // 09
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -253,10 +235,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("09")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Diffusion"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("09")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Diffusion"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("5:02"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("5:02"))
                         ),
                         // 10
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -265,10 +247,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("10")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Afterimage"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("10")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Afterimage"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("4:15"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("4:15"))
                         ),
                         // 11
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -277,10 +259,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("11")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Threshold"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("11")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Threshold"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("7:03"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("7:03"))
                         ),
                         // 12
                         div(S::percent(1.0), S::px(52), simd_float4{0.0,0.0,0.0,0.0})
@@ -289,10 +271,10 @@ namespace layout_test::scenes {
                         (
                             div().display(gui::Display::Flex).alignItems(gui::AlignItems::Center).flexGap(S::px(12))
                             (
-                                elements::span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("12")),
-                                elements::span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Dissolve"))
+                                span().fontSize(S::pt(11)).color(simd_float4{0.35,0.35,0.42,1.0})(text("12")),
+                                span().fontSize(S::pt(13)).color(simd_float4{0.75,0.75,0.80,1.0})(text("Dissolve"))
                             ),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("4:49"))
+                            span().fontSize(S::pt(12)).color(simd_float4{0.38,0.38,0.44,1.0})(text("4:49"))
                         )
                     ),
                     // Right: album info + scrollable lyrics
@@ -316,23 +298,23 @@ namespace layout_test::scenes {
                                 .alignItems(gui::AlignItems::Center)
                                 .justifyContent(gui::JustifyContent::Center)
                             (
-                                elements::span().fontSize(S::pt(52)).color(simd_float4{1.0,1.0,1.0,1.0})(text("♫"))
+                                span().fontSize(S::pt(52)).color(simd_float4{1.0,1.0,1.0,1.0})(text("♫"))
                             ),
                             div()
                                 .display(gui::Display::Flex)
                                 .flexDirection(gui::FlexDirection::Col)
                                 .flexGap(S::px(6))
                             (
-                                elements::span().fontSize(S::pt(10)).font(ArialBold).color(simd_float4{0.38,0.38,0.44,1.0})(text("ALBUM")),
-                                elements::span()
+                                span().fontSize(S::pt(10)).font(ArialBold).color(simd_float4{0.38,0.38,0.44,1.0})(text("ALBUM")),
+                                span()
                                     .fontSize(S::pt(30))
                                     .font(ArialBold)
                                     .color(simd_float4{0.92,0.92,0.94,1.0})(text("Mirrors")
                                     .addEventListener(gui::EventType::MouseDown, [](auto& node, Event&) {
                                         node.text(node.text() == "Mirrors" ? "Mirrors — Extended Edition" : "Mirrors");
                                     })),
-                                elements::span().fontSize(S::pt(16)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Glass Prism")),
-                                elements::span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("2024  ·  Ambient  ·  12 tracks")),
+                                span().fontSize(S::pt(16)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Glass Prism")),
+                                span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("2024  ·  Ambient  ·  12 tracks")),
                                 div()
                                     .display(gui::Display::Flex)
                                     .flexGap(S::px(10))
@@ -344,7 +326,7 @@ namespace layout_test::scenes {
                                         .alignItems(gui::AlignItems::Center)
                                         .justifyContent(gui::JustifyContent::Center)
                                     (
-                                        elements::span().fontSize(S::pt(13)).font(ArialBold).color(simd_float4{1.0,1.0,1.0,1.0})(text("Play all"))
+                                        span().fontSize(S::pt(13)).font(ArialBold).color(simd_float4{1.0,1.0,1.0,1.0})(text("Play all"))
                                     ),
                                     div(S::px(96), S::px(32), simd_float4{0.20,0.20,0.24,1.0})
                                         .cornerRadius(S::px(16))
@@ -352,7 +334,7 @@ namespace layout_test::scenes {
                                         .alignItems(gui::AlignItems::Center)
                                         .justifyContent(gui::JustifyContent::Center)
                                     (
-                                        elements::span().fontSize(S::pt(13)).color(simd_float4{0.72,0.72,0.78,1.0})(text("Shuffle"))
+                                        span().fontSize(S::pt(13)).color(simd_float4{0.72,0.72,0.78,1.0})(text("Shuffle"))
                                     )
                                 )
                             )
@@ -367,8 +349,8 @@ namespace layout_test::scenes {
                             .justifyContent(gui::JustifyContent::SpaceBetween)
                             .flexShrink(S::px(0.0))
                         (
-                            elements::span().fontSize(S::pt(10)).font(ArialBold).color(simd_float4{0.38,0.38,0.44,1.0})(text("LYRICS")),
-                            elements::span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("Endless Reverie"))
+                            span().fontSize(S::pt(10)).font(ArialBold).color(simd_float4{0.38,0.38,0.44,1.0})(text("LYRICS")),
+                            span().fontSize(S::pt(12)).color(simd_float4{0.48,0.48,0.54,1.0})(text("Endless Reverie"))
                         ),
                         // Scrollable lyrics
                         div(S::percent(1.0), S::percent(1.0), simd_float4{0.13,0.13,0.16,1.0})
@@ -380,58 +362,52 @@ namespace layout_test::scenes {
                             .flexGap(S::px(7))
                             .flexGrow(S::px(1))
                         (
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("Through the glass, a world apart,")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("endless echoes fill the dark.")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("Fractures in the silver light —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("Through the glass, a world apart,")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("endless echoes fill the dark.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("Fractures in the silver light —")),
                             div(S::percent(1.0), S::px(8), simd_float4{0.0,0.0,0.0,0.0})(),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.92,0.92,0.94,1.0})(text("Hold a breath and feel the weight")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.92,0.92,0.94,1.0})(text("of every word you couldn't say,")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("mirrored back in shades of grey.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.92,0.92,0.94,1.0})(text("Hold a breath and feel the weight")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.92,0.92,0.94,1.0})(text("of every word you couldn't say,")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("mirrored back in shades of grey.")),
                             div(S::percent(1.0), S::px(8), simd_float4{0.0,0.0,0.0,0.0})(),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("I found you at the edge of sleep.")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("a promise too fragile to keep.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("I found you at the edge of sleep.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("a promise too fragile to keep.")),
                             div(S::percent(1.0), S::px(8), simd_float4{0.0,0.0,0.0,0.0})(),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("Soft light bends around your face,")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("I chase the outline, lose the trace.")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("The mirror holds what time erased —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("Soft light bends around your face,")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("I chase the outline, lose the trace.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("The mirror holds what time erased —")),
                             div(S::percent(1.0), S::px(8), simd_float4{0.0,0.0,0.0,0.0})(),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("Still you linger in the seams,")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("half-remembered, half in dreams.")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("I reach — the surface bends and gleams.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("Still you linger in the seams,")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("half-remembered, half in dreams.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("I reach — the surface bends and gleams.")),
                             div(S::percent(1.0), S::px(8), simd_float4{0.0,0.0,0.0,0.0})(),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("I found you at the edge of sleep.")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("a promise too fragile to keep.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("I found you at the edge of sleep.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("a promise too fragile to keep.")),
                             div(S::percent(1.0), S::px(8), simd_float4{0.0,0.0,0.0,0.0})(),
-                            elements::span().fontSize(S::pt(14)).color(simd_float4{0.35,0.35,0.42,1.0})(text("(Instrumental)")),
+                            span().fontSize(S::pt(14)).color(simd_float4{0.35,0.35,0.42,1.0})(text("(Instrumental)")),
                             div(S::percent(1.0), S::px(8), simd_float4{0.0,0.0,0.0,0.0})(),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("The glass grows cold, the echo fades,")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("and all that's left is what remains —")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("a shape of light, a broken name.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("The glass grows cold, the echo fades,")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("and all that's left is what remains —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.52,0.52,0.58,1.0})(text("a shape of light, a broken name.")),
                             div(S::percent(1.0), S::px(8), simd_float4{0.0,0.0,0.0,0.0})(),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("I found you at the edge of sleep.")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
-                            elements::span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("a promise too fragile to keep."))
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("I found you at the edge of sleep.")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("Reverie, reverie —")),
+                            span().fontSize(S::pt(15)).color(simd_float4{0.18,0.72,0.56,1.0})(text("a promise too fragile to keep."))
                         )
                     )
                 )
-            );
+            );        }
 
-            return newestRootChild(previousCount);
-        }
-
-        tree::TreeNode* sizing() {
+        gui::Div sizing() {
             using S = gui::Size;
             using gui::div;
 
-            auto* root = tree::TreeStack::getCurrentTree()->getRoot();
-            const size_t previousCount = root->children.size();
-
-            div()
+            return div()
                 .width(S::percent(1.0))
                 .height(S::percent(1.0))
                 .backgroundColor(simd_float4{0.04,0.04,0.05,1.0})
@@ -601,19 +577,13 @@ namespace layout_test::scenes {
                         .cornerRadius(S::px(5))
                     ()
                 )
-            );
+            );        }
 
-            return newestRootChild(previousCount);
-        }
-
-        tree::TreeNode* justifyItems() {
+        gui::Div justifyItems() {
             using S = gui::Size;
             using gui::div;
 
-            auto* root = tree::TreeStack::getCurrentTree()->getRoot();
-            const size_t previousCount = root->children.size();
-
-            div()
+            return div()
                 .width(S::percent(1.0))
                 .height(S::percent(1.0))
                 .backgroundColor(simd_float4{0.04,0.04,0.05,1.0})
@@ -689,19 +659,13 @@ namespace layout_test::scenes {
                         .cornerRadius(S::px(5))
                     ()
                 )
-            );
+            );        }
 
-            return newestRootChild(previousCount);
-        }
-
-        tree::TreeNode* complex() {
+        gui::Div complex() {
             using S = gui::Size;
             using gui::div;
 
-            auto* root = tree::TreeStack::getCurrentTree()->getRoot();
-            const size_t previousCount = root->children.size();
-
-            div()
+            return div()
                 .width(S::percent(1.0))
                 .height(S::percent(1.0))
                 .backgroundColor(simd_float4{0.04,0.04,0.05,1.0})
@@ -797,27 +761,22 @@ namespace layout_test::scenes {
                     div().backgroundColor(simd_float4{0.32,0.95,0.42,1.0}).minWidth(S::px(220)).cornerRadius(S::px(5))(),
                     div().backgroundColor(simd_float4{0.95,0.18,0.22,1.0}).minWidth(S::px(120)).cornerRadius(S::px(5))()
                 )
-            );
+            );        }
 
-            return newestRootChild(previousCount);
-        }
-
-        tree::TreeNode* intrinsicSizing() {
+        gui::Div intrinsicSizing() {
             using S = gui::Size;
             using gui::div;
             using gui::text;
 
-            auto* root = tree::TreeStack::getCurrentTree()->getRoot();
-            const size_t previousCount = root->children.size();
             constexpr auto intrinsicText = "Intrinsic sizing chooses every soft break opportunity";
 
-            div(S::percent(1.0), S::percent(1.0), simd_float4{0.059,0.071,0.090,1.0})
+            return div(S::percent(1.0), S::percent(1.0), simd_float4{0.059,0.071,0.090,1.0})
                 .padding(S::px(32))
                 .overflow(gui::Overflow::Scroll)
             (
                 div(S::minContent(), S::autoSize(), simd_float4{0.078,0.722,0.859,1.0})
                 (
-                    elements::span()
+                    span()
                         .font(Arial)
                         .fontSize(S::pt(18))
                         .color(simd_float4{0.961,0.969,1.0,1.0})(text(intrinsicText))
@@ -826,7 +785,7 @@ namespace layout_test::scenes {
                 div(S::maxContent(), S::autoSize(), simd_float4{0.961,0.302,0.459,1.0})
                     .marginTop(S::px(20))
                 (
-                    elements::span()
+                    span()
                         .font(Arial)
                         .fontSize(S::pt(18))
                         .color(simd_float4{0.961,0.969,1.0,1.0})(text(intrinsicText))
@@ -837,7 +796,7 @@ namespace layout_test::scenes {
                 (
                     div(S::fitContent(), S::autoSize(), simd_float4{0.980,0.761,0.200,1.0})
                     (
-                        elements::span()
+                        span()
                             .font(Arial)
                             .fontSize(S::pt(18))
                             .color(simd_float4{0.078,0.090,0.110,1.0})(text(intrinsicText))
@@ -848,7 +807,7 @@ namespace layout_test::scenes {
                     .minWidth(S::maxContent())
                     .marginTop(S::px(20))
                 (
-                    elements::span()
+                    span()
                         .font(Arial)
                         .fontSize(S::pt(18))
                         .color(simd_float4{0.078,0.090,0.110,1.0})(text(intrinsicText))
@@ -858,24 +817,18 @@ namespace layout_test::scenes {
                     .maxWidth(S::minContent())
                     .marginTop(S::px(20))
                 (
-                    elements::span()
+                    span()
                         .font(Arial)
                         .fontSize(S::pt(18))
                         .color(simd_float4{0.961,0.969,1.0,1.0})(text(intrinsicText))
                 )
-            );
+            );        }
 
-            return newestRootChild(previousCount);
-        }
-
-        tree::TreeNode* autoPercentWidth() {
+        gui::Div autoPercentWidth() {
             using S = gui::Size;
             using gui::div;
 
-            auto* root = tree::TreeStack::getCurrentTree()->getRoot();
-            const size_t previousCount = root->children.size();
-
-            div(S::percent(1.0), S::percent(1.0), simd_float4{0.06,0.07,0.09,1.0})
+            return div(S::percent(1.0), S::percent(1.0), simd_float4{0.06,0.07,0.09,1.0})
             (
                 div(S::autoSize(), S::autoSize(), simd_float4{0.08,0.72,0.86,1.0}) // blue
                     .position(gui::Position::Absolute)
@@ -887,36 +840,30 @@ namespace layout_test::scenes {
                         div(S::px(600), S::px(80), simd_float4{0.98,0.76,0.20,1.0})()
                     )
                 )
-            );
+            );        }
 
-            return newestRootChild(previousCount);
-        }
-
-        tree::TreeNode* phaseAShrink() {
+        gui::Div phaseAShrink() {
             using S = gui::Size;
             using gui::div;
             using gui::text;
 
-            auto* root = tree::TreeStack::getCurrentTree()->getRoot();
-            const size_t previousCount = root->children.size();
-
-            div(S::percent(1.0), S::percent(1.0), simd_float4{0.06,0.07,0.09,1.0})
+            return div(S::percent(1.0), S::percent(1.0), simd_float4{0.06,0.07,0.09,1.0})
                 .display(gui::Display::Flex)
                 .flexDirection(gui::FlexDirection::Col)
                 .alignItems(gui::AlignItems::FlexStart)
                 .padding(S::px(48))
                 .flexGap(S::px(28))
             (
-                elements::span()
+                span()
                     .font(Arial)
                     .fontSize(S::pt(24))
                     .color(simd_float4{0.96,0.97,1.0,1.0})(text("PHASE A: INDEFINITE PERCENT VS AUTO")),
-                elements::span()
+                span()
                     .font(Arial)
                     .fontSize(S::pt(14))
                     .color(simd_float4{0.70,0.73,0.80,1.0})(text("Compare each cyan percentage target and auto control with the browser reference")),
 
-                elements::span()
+                span()
                     .font(Arial)
                     .fontSize(S::pt(13))
                     .color(simd_float4{0.98,0.76,0.24,1.0})(text("INDEFINITE WIDTH — 60% TARGET VS AUTO CONTROL")),
@@ -924,7 +871,7 @@ namespace layout_test::scenes {
                 (
                     div().display(gui::Display::Flex).flexDirection(gui::FlexDirection::Col).alignItems(gui::AlignItems::FlexStart).flexGap(S::px(8))
                     (
-                        elements::span().font(Arial).fontSize(S::pt(12)).color(simd_float4{0.38,0.92,0.56,1.0})(text("AUTO CONTROL")),
+                        span().font(Arial).fontSize(S::pt(12)).color(simd_float4{0.38,0.92,0.56,1.0})(text("AUTO CONTROL")),
                         div(S::autoSize(), S::px(112), simd_float4{0.15,0.16,0.20,1.0})
                             .display(gui::Display::Flex).alignItems(gui::AlignItems::Center).padding(S::px(14))
                         (
@@ -938,7 +885,7 @@ namespace layout_test::scenes {
                     ),
                     div().display(gui::Display::Flex).flexDirection(gui::FlexDirection::Col).alignItems(gui::AlignItems::FlexStart).flexGap(S::px(8))
                     (
-                        elements::span().font(Arial).fontSize(S::pt(12)).color(simd_float4{1.0,0.54,0.22,1.0})(text("60% TARGET")),
+                        span().font(Arial).fontSize(S::pt(12)).color(simd_float4{1.0,0.54,0.22,1.0})(text("60% TARGET")),
                         div(S::autoSize(), S::px(112), simd_float4{0.15,0.16,0.20,1.0})
                             .display(gui::Display::Flex).alignItems(gui::AlignItems::Center).padding(S::px(14))
                         (
@@ -952,7 +899,7 @@ namespace layout_test::scenes {
                     )
                 ),
 
-                elements::span()
+                span()
                     .font(Arial)
                     .fontSize(S::pt(13))
                     .color(simd_float4{0.98,0.76,0.24,1.0})(text("INDEFINITE HEIGHT — 50% TARGET VS AUTO CONTROL")),
@@ -960,7 +907,7 @@ namespace layout_test::scenes {
                 (
                     div().display(gui::Display::Flex).flexDirection(gui::FlexDirection::Col).flexGap(S::px(8))
                     (
-                        elements::span().font(Arial).fontSize(S::pt(12)).color(simd_float4{0.38,0.92,0.56,1.0})(text("AUTO CONTROL")),
+                        span().font(Arial).fontSize(S::pt(12)).color(simd_float4{0.38,0.92,0.56,1.0})(text("AUTO CONTROL")),
                         div(S::px(360), S::autoSize(), simd_float4{0.15,0.16,0.20,1.0})
                             .display(gui::Display::Flex).flexDirection(gui::FlexDirection::Col).alignItems(gui::AlignItems::Stretch).padding(S::px(14))
                         (
@@ -974,7 +921,7 @@ namespace layout_test::scenes {
                     ),
                     div().display(gui::Display::Flex).flexDirection(gui::FlexDirection::Col).flexGap(S::px(8))
                     (
-                        elements::span().font(Arial).fontSize(S::pt(12)).color(simd_float4{1.0,0.54,0.22,1.0})(text("50% TARGET")),
+                        span().font(Arial).fontSize(S::pt(12)).color(simd_float4{1.0,0.54,0.22,1.0})(text("50% TARGET")),
                         div(S::px(360), S::autoSize(), simd_float4{0.15,0.16,0.20,1.0})
                             .display(gui::Display::Flex).flexDirection(gui::FlexDirection::Col).alignItems(gui::AlignItems::Stretch).padding(S::px(14))
                         (
@@ -987,21 +934,22 @@ namespace layout_test::scenes {
                         )
                     )
                 )
-            );
+            );        }
 
-            return newestRootChild(previousCount);
-        }
-    }
+        struct Scene {
+            std::string_view name;
+            gui::Div (*build)();
+        };
 
-    tree::TreeNode* build(std::string_view name) {
-        if (name == "music-player") return musicPlayer();
-        if (name == "intrinsic-sizing") return intrinsicSizing();
-        if (name == "auto-percent-width") return autoPercentWidth();
-        if (name == "phase-a-shrink") return phaseAShrink();
-        if (name == "sizing") return sizing();
-        if (name == "justify-items") return justifyItems();
-        if (name == "complex") return complex();
-        return nullptr;
+        constexpr std::array scenes{
+            Scene{"phase-a-shrink", phaseAShrink},
+            Scene{"auto-percent-width", autoPercentWidth},
+            Scene{"music-player", musicPlayer},
+            Scene{"intrinsic-sizing", intrinsicSizing},
+            Scene{"sizing", sizing},
+            Scene{"justify-items", justifyItems},
+            Scene{"complex", complex},
+        };
     }
 
     void buildBrowser() {
@@ -1026,10 +974,10 @@ namespace layout_test::scenes {
             .width(S::percent(1.0))
             .height(S::percent(1.0));
 
-        std::vector<decltype(div())> panels;
-        panels.reserve(sceneNames.size());
+        std::vector<gui::Div> panels;
+        panels.reserve(scenes.size());
 
-        for (size_t index = 0; index < sceneNames.size(); ++index) {
+        for (size_t index = 0; index < scenes.size(); ++index) {
             auto panel = div()
                 .position(gui::Position::Absolute)
                 .left(S::px(index == 0 ? 0.0f : offscreen))
@@ -1037,13 +985,12 @@ namespace layout_test::scenes {
                 .width(S::percent(1.0))
                 .height(S::percent(1.0));
 
-            auto* scene = build(sceneNames[index]);
-            decltype(panel)::reparent(panel.treeNode(), scene);
+            panel(scenes[index].build());
             browser(panel);
             panels.push_back(panel);
         }
 
-        auto sceneName = text(std::string{sceneNames.front()});
+        auto sceneName = text(std::string{scenes.front().name});
         auto label = div()
             .position(gui::Position::Fixed)
             .top(S::px(8))
@@ -1059,7 +1006,7 @@ namespace layout_test::scenes {
         browser(label);
 
         browser.addEventListener(EventType::KeyDown,
-            [panels, sceneName, selected = size_t{0}](auto&, Event& event) mutable {
+            [panels, sceneName, publishSelection, selected = size_t{0}](auto&, Event& event) mutable {
                 const int keyCode = event.get<EventType::KeyDown>().keyCode;
                 const bool previous = keyCode == leftArrow || keyCode == upArrow;
                 const bool next = keyCode == rightArrow || keyCode == downArrow;
@@ -1071,18 +1018,18 @@ namespace layout_test::scenes {
                     : (selected + 1) % panels.size();
                 panels[selected].left(S::px(0));
 
-                sceneName.text(std::string{sceneNames[selected]});
-                std::ofstream{"/tmp/gui-layout-current-scene"} << sceneNames[selected];
+                sceneName.text(std::string{scenes[selected].name});
+                publishSelection(scenes[selected].name);
                 event.stopPropagation();
-                std::println("layout scene [{}/{}]: {}", selected + 1, panels.size(), sceneNames[selected]);
+                std::println("layout scene [{}/{}]: {}", selected + 1, panels.size(), scenes[selected].name);
             }
         );
 
-        publishSelection(sceneNames.front());
-        std::println("layout scene [1/{}]: {}", sceneNames.size(), sceneNames.front());
+        publishSelection(scenes.front().name);
+        std::println("layout scene [1/{}]: {}", scenes.size(), scenes.front().name);
     }
+}
 
-    std::span<const std::string_view> names() {
-        return sceneNames;
-    }
+int main() {
+    butterfly::run(layout_test::scenes::buildBrowser);
 }
