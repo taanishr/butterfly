@@ -3,7 +3,9 @@
 #include "element.hpp"
 #include "animation.hpp"
 #include "common/events.hpp"
+#include "gui/text/text_bidi.hpp"
 #include <array>
+#include <expected>
 #include <unordered_set>
 
 namespace tree {
@@ -287,7 +289,7 @@ namespace tree {
 
     void appendInlineFlow(TreeNode* node, std::vector<InlineFlowItem>& flow);
     std::vector<InlineFlowItem> inlineFlow(TreeNode* container);
-    Result<std::vector<std::optional<bidi::TextBidiInput>>>
+    std::expected<std::vector<std::optional<bidi::TextBidiInput>>, bidi::BidiError>
     prepareChildBidiInputs(
         TreeNode* parent,
         layout::Direction baseDirection

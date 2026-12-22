@@ -7,6 +7,8 @@
 #include "gui/layout/layout.hpp"
 #include "gui/server/channels.hpp"
 #include "gui/rendering/renderer_constants.hpp"
+#include "gui/text/bidi.hpp"
+#include <expected>
 #include <memory>
 #include <source_location>
 #include <unordered_map>
@@ -51,7 +53,7 @@ namespace tree {
 
         void fixupPhase(TreeNode* node);
 
-        Result<void> atomizePhase(
+        std::expected<void, bidi::BidiError> atomizePhase(
             TreeNode* node,
             Constraints& constraints
         );

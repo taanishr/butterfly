@@ -1,8 +1,8 @@
 #pragma once
 
-#include "common/result.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <span>
@@ -17,8 +17,6 @@ namespace bidi {
         ScriptLocatorCreationFailed
     };
 
-    std::error_code make_error_code(BidiError error);
-
     struct BidiRun {
         size_t byteStart{};
         size_t byteLength{};
@@ -29,7 +27,7 @@ namespace bidi {
 
     class BidiParagraph {
     public:
-        static Result<BidiParagraph> create(
+        static std::expected<BidiParagraph, BidiError> create(
             std::string_view utf8,
             BidiBaseDirection baseDirection
         );

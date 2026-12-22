@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bidi.hpp"
+#include <expected>
 #include <memory>
 #include <span>
 #include <string>
@@ -21,7 +22,7 @@ namespace bidi {
     public:
         // The source must already reflect white-space processing for paragraph
         // separators while preserving byte offsets into the original text.
-        static Result<TextBidiContext> create(
+        static std::expected<TextBidiContext, BidiError> create(
             std::string text,
             BidiBaseDirection direction
         );

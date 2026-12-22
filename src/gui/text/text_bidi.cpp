@@ -10,7 +10,7 @@ namespace bidi {
         direction{direction}
     {}
 
-    Result<TextBidiContext> TextBidiContext::create(
+    std::expected<TextBidiContext, BidiError> TextBidiContext::create(
         std::string text,
         BidiBaseDirection direction
     ) {
@@ -59,8 +59,7 @@ namespace bidi {
         };
         SBScriptLocatorRef locator = SBScriptLocatorCreate();
         if (!locator) {
-            return std::unexpected{
-                make_error_code(BidiError::ScriptLocatorCreationFailed)};
+            return std::unexpected{BidiError::ScriptLocatorCreationFailed};
         }
         SBScriptLocatorLoadCodepoints(locator, &sequence);
         size_t paragraphIndex = 0;

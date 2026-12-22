@@ -151,7 +151,8 @@ namespace tree {
         };
     }
 
-    Result<std::vector<std::optional<bidi::TextBidiInput>>> prepareChildBidiInputs(
+    std::expected<std::vector<std::optional<bidi::TextBidiInput>>, bidi::BidiError>
+    prepareChildBidiInputs(
         TreeNode* parent,
         layout::Direction baseDirection
     ) {

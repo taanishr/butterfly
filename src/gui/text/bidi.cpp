@@ -6,25 +6,6 @@
 
 namespace bidi {
     namespace {
-        class BidiErrorCategory final : public std::error_category {
-        public:
-            const char* name() const noexcept override { return "bidi"; }
-
-            std::string message(int value) const override {
-                switch (static_cast<BidiError>(value)) {
-                    case BidiError::AlgorithmCreationFailed:
-                        return "failed to create bidi algorithm";
-                    case BidiError::ParagraphCreationFailed:
-                        return "failed to resolve bidi paragraph";
-                    case BidiError::ScriptLocatorCreationFailed:
-                        return "failed to create bidi script locator";
-                }
-                return "unknown bidi error";
-            }
-        };
-
-        const BidiErrorCategory bidiErrorCategory;
-
         SBLevel toSheenLevel(BidiBaseDirection direction) {
             switch (direction) {
                 case BidiBaseDirection::Ltr: return 0;
@@ -34,10 +15,6 @@ namespace bidi {
             }
             return 0;
         }
-    }
-
-    std::error_code make_error_code(BidiError error) {
-        return {static_cast<int>(error), bidiErrorCategory};
     }
 
     struct BidiParagraph::Impl {
@@ -54,7 +31,7 @@ namespace bidi {
 
     BidiParagraph::BidiParagraph(std::unique_ptr<Impl> impl): impl{std::move(impl)} {}
 
-    Result<BidiParagraph> BidiParagraph::create(
+    std::expected<BidiParagraph, BidiError> BidiParagraph::create(
         std::string_view utf8,
         BidiBaseDirection direction
     ) {
@@ -67,13 +44,13 @@ namespace bidi {
         };
         impl->algorithm = SBAlgorithmCreate(&sequence);
         if (!impl->algorithm) {
-            return std::unexpected{make_error_code(BidiError::AlgorithmCreationFailed)};
+            return std::unexpected{BidiError::AlgorithmCreationFailed};
         }
 
         impl->paragraph = SBAlgorithmCreateParagraph(
             impl->algorithm, 0, impl->source.size(), toSheenLevel(direction));
         if (!impl->paragraph) {
-            return std::unexpected{make_error_code(BidiError::ParagraphCreationFailed)};
+            return std::unexpected{BidiError::ParagraphCreationFailed};
         }
 
         const auto length = SBParagraphGetLength(impl->paragraph);

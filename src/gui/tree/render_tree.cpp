@@ -539,7 +539,7 @@ namespace tree {
     }
 
     // consider safer way of accessing cache?
-    Result<void> RenderTree::atomizePhase(
+    std::expected<void, bidi::BidiError> RenderTree::atomizePhase(
         TreeNode* node,
         Constraints& constraints
     ) {
