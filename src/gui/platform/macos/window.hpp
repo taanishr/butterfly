@@ -12,6 +12,7 @@
 #include "gui/rendering/renderer.hpp"
 #include <ApplicationServices/ApplicationServices.h>
 #include <objc/runtime.h>
+#include "gui/debug/inspector.hpp"
 #include "gui/input/events.hpp"
 #include "transport/transport.hpp"
 #include <mutex>
@@ -69,4 +70,5 @@ public:
     std::optional<uint64_t> hovered;
     std::optional<uint64_t> mouseDownTarget;
     std::unique_ptr<MTKViewDelegate> viewDelegate;
+    std::optional<Inspector::Inspector> inspector;
 };

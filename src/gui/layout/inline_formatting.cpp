@@ -52,11 +52,6 @@ namespace tree {
             return;
         }
 
-        // skip out of flow participants
-        if (node->getPosition() == Position::Absolute || node->getPosition() == Position::Fixed) {
-            return;
-        }
-
         for (auto& child : node->children) {
             if (child.get()->getDisplay() == Display::None) {
                 continue;

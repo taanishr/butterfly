@@ -1,6 +1,5 @@
 #include "inspector.hpp"
-#include "gui/context/context_manager.hpp"
-#include "gui/input/events.hpp"
+#include "gui/rendering/renderer.hpp"
 #include "instrumentation.hpp"
 #include "gui/layout/layout.hpp"
 #include "gui/layout/sizing.hpp"
@@ -40,6 +39,9 @@ namespace Inspector {
                 case style::Position::Fixed: return "Fixed";
                 case style::Position::Static: return "Static";
                 case style::Position::Relative: return "Relative";
+                case style::Position::Sticky: {
+                    return "Sticky";
+                }
             }
         }
 
@@ -102,6 +104,49 @@ namespace Inspector {
             auto separator = path.find_last_of("/\\");
             return separator == std::string_view::npos ? path : path.substr(separator + 1);
         }
+
+        Node div() {
+            return create(ElementKind::Div);
+        }
+
+        Node text(const std::string& content) {
+            return create(ElementKind::Text).set(Property::Text, content);
+        }
+
+        Node label(const std::string& font, float size, simd_float4 color) {
+            return create(ElementKind::Div)
+                .set(Property::Display, style::Display::Inline)
+                .set(Property::Font, font)
+                .set(Property::FontSize, style::Size::pt(size))
+                .set(Property::Color, color.x, color.y, color.z, color.w);
+        }
+
+        Node overlay(simd_float4 color) {
+            return div()
+                .set(Property::BackgroundColor, 0.0, 0.0, 0.0, 0.0)
+                .set(Property::BorderWidth, style::Size::px(1.0))
+                .set(Property::BorderColor, color.x, color.y, color.z, color.w)
+                .set(Property::Height, style::Size::px(0))
+                .set(Property::Width, style::Size::px(0))
+                .set(Property::Position, style::Position::Fixed)
+                .set(Property::PointerEvents, style::PointerEvents::None)
+                .set(Property::Left, style::Size::px(-10000))
+                .set(Property::Top, style::Size::px(-10000));
+        }
+
+        Node card(float gap) {
+            return div()
+                .set(Property::BackgroundColor, 0.075, 0.09, 0.13, 0.9)
+                .set(Property::Padding, style::Size::px(10.0))
+                .set(Property::CornerRadius, style::Size::px(8.0))
+                .set(Property::Display, style::Display::Flex)
+                .set(Property::FlexDirection, style::FlexDirection::Col)
+                .set(Property::FlexGap, style::Size::px(gap));
+        }
+
+        constexpr simd_float4 WHITE{1.0, 1.0, 1.0, 1.0};
+        constexpr simd_float4 TITLE{0.55, 0.78, 1.0, 1.0};
+        constexpr simd_float4 STATS{0.94, 0.96, 1.0, 1.0};
     }
 
     Inspector::Inspector():
@@ -127,165 +172,112 @@ namespace Inspector {
         mutationHistoryText{text("No recent mutations")},
         treeViewText{text(treeViewDetails)},
         selectionLabelText{text("None")},
-        marginOverlayState{
-            div()
-                .backgroundColor(simd_float4{0,0,0,0})
-                .borderWidth(style::Size::px(1.0))
-                .borderColor(simd_float4{1.0,0.55,0.15,0.95})
-                .height(style::Size::px(0))
-                .width(style::Size::px(0))
-                .position(style::Position::Fixed)
-                .pointerEvents(style::PointerEvents::None)
-                .left(style::Size::px(-10000))
-                .top(style::Size::px(-10000))
-        },
-        paddingOverlayState{
-            div()
-                .backgroundColor(simd_float4{0,0,0,0})
-                .borderWidth(style::Size::px(1.0))
-                .borderColor(simd_float4{0.3,0.9,0.55,0.95})
-                .height(style::Size::px(0))
-                .width(style::Size::px(0))
-                .position(style::Position::Fixed)
-                .pointerEvents(style::PointerEvents::None)
-                .left(style::Size::px(-10000))
-                .top(style::Size::px(-10000))
-        },
-        contentOverlayState{
-            div()
-                .backgroundColor(simd_float4{0,0,0,0})
-                .borderWidth(style::Size::px(1.0))
-                .borderColor(simd_float4{0.2,0.6,1.0,1.0})
-                .height(style::Size::px(0))
-                .width(style::Size::px(0))
-                .position(style::Position::Fixed)
-                .pointerEvents(style::PointerEvents::None)
-                .left(style::Size::px(-10000))
-                .top(style::Size::px(-10000))
-        },
+        marginOverlayState{overlay(simd_float4{1.0,0.55,0.15,0.95})},
+        paddingOverlayState{overlay(simd_float4{0.3,0.9,0.55,0.95})},
+        contentOverlayState{overlay(simd_float4{0.2,0.6,1.0,1.0})},
         selectionLabelState{
             div()
-                .backgroundColor(simd_float4{0.04,0.08,0.14,0.96})
-                .padding(style::Size::px(4.0))
-                .cornerRadius(style::Size::px(4.0))
-                .position(style::Position::Fixed)
-                .pointerEvents(style::PointerEvents::None)
-                .left(style::Size::px(-10000))
-                .top(style::Size::px(-10000))
+                .set(Property::BackgroundColor, 0.04, 0.08, 0.14, 0.96)
+                .set(Property::Padding, style::Size::px(4.0))
+                .set(Property::CornerRadius, style::Size::px(4.0))
+                .set(Property::Position, style::Position::Fixed)
+                .set(Property::PointerEvents, style::PointerEvents::None)
+                .set(Property::Left, style::Size::px(-10000))
+                .set(Property::Top, style::Size::px(-10000))
             (
-                elements::span().fontSize(style::Size::pt(10.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0}).pointerEvents(style::PointerEvents::None)(selectionLabelText)
+                label(Menlo, 10.0, WHITE).set(Property::PointerEvents, style::PointerEvents::None)(selectionLabelText)
             )
         },
         panelHeaderState{
             div()
-                .display(style::Display::Flex)
-                .alignItems(style::AlignItems::Center)
-                .justifyContent(style::JustifyContent::SpaceBetween)
+                .set(Property::Display, style::Display::Flex)
+                .set(Property::AlignItems, style::AlignItems::Center)
+                .set(Property::JustifyContent, style::JustifyContent::SpaceBetween)
             (
-                elements::span().fontSize(style::Size::pt(22.0)).font(ArialBold)(text("Inspector")),
-                elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{0.65,0.85,1.0,1.0})(frameStatsText)
+                div()
+                    .set(Property::Display, style::Display::Inline)
+                    .set(Property::Font, ArialBold)
+                    .set(Property::FontSize, style::Size::pt(22.0))
+                (
+                    text("Inspector")
+                ),
+                label(Menlo, 12.0, simd_float4{0.65,0.85,1.0,1.0})(frameStatsText)
             )
         },
         panelState{
             div()
-                .backgroundColor(simd_float4{0.035,0.045,0.07,0.8})
-                .height(style::Size::px(720))
-                .width(style::Size::px(420))
-                .position(style::Position::Fixed)
-                .padding(style::Size::px(14.0))
-                .right(style::Size::px(panelRight))
-                .top(style::Size::px(panelTop))
-                .cornerRadius(style::Size::px(14.0))
-                .borderWidth(style::Size::px(1.0))
-                .borderColor(simd_float4{0.22,0.27,0.38,0.9})
-                .overflow(style::Overflow::Scroll)
+                .set(Property::BackgroundColor, 0.035, 0.045, 0.07, 0.8)
+                .set(Property::Height, style::Size::px(720))
+                .set(Property::Width, style::Size::px(420))
+                .set(Property::Position, style::Position::Fixed)
+                .set(Property::Padding, style::Size::px(14.0))
+                .set(Property::Right, style::Size::px(panelRight))
+                .set(Property::Top, style::Size::px(panelTop))
+                .set(Property::CornerRadius, style::Size::px(14.0))
+                .set(Property::BorderWidth, style::Size::px(1.0))
+                .set(Property::BorderColor, 0.22, 0.27, 0.38, 0.9)
+                .set(Property::Overflow, style::Overflow::Scroll)
             (
                 div()
-                    .display(style::Display::Flex)
-                    .flexDirection(FlexDirection::Col)
-                    .flexGap(style::Size::px(12.0))
+                    .set(Property::Display, style::Display::Flex)
+                    .set(Property::FlexDirection, style::FlexDirection::Col)
+                    .set(Property::FlexGap, style::Size::px(12.0))
                 (
                     panelHeaderState,
-                    div()
-                        .backgroundColor(simd_float4{0.075,0.09,0.13,0.9})
-                        .padding(style::Size::px(10.0))
-                        .cornerRadius(style::Size::px(8.0))
-                        .display(style::Display::Flex)
-                        .flexDirection(FlexDirection::Col)
-                        .flexGap(style::Size::px(4.0))
+                    card(4.0)
                     (
-                        elements::span().fontSize(style::Size::pt(12.0)).font(ArialBold).color(simd_float4{0.55,0.78,1.0,1.0})(text("Renderer")),
-                        elements::span().fontSize(style::Size::pt(11.0)).font(Menlo).color(simd_float4{0.94,0.96,1.0,1.0}).whiteSpace(style::WhiteSpace::PreWrap)(phaseStatsText),
-                        elements::span().fontSize(style::Size::pt(11.0)).font(Menlo).color(simd_float4{0.94,0.96,1.0,1.0}).whiteSpace(style::WhiteSpace::PreWrap)(cacheStatsText),
-                        elements::span().fontSize(style::Size::pt(11.0)).font(Menlo).color(simd_float4{0.94,0.96,1.0,1.0}).whiteSpace(style::WhiteSpace::PreWrap)(renderStatsText),
-                        elements::span().fontSize(style::Size::pt(11.0)).font(Menlo).color(simd_float4{0.94,0.96,1.0,1.0})(hitTestStatsText)
+                        label(ArialBold, 12.0, TITLE)(text("Renderer")),
+                        label(Menlo, 11.0, STATS).set(Property::WhiteSpace, style::WhiteSpace::PreWrap)(phaseStatsText),
+                        label(Menlo, 11.0, STATS).set(Property::WhiteSpace, style::WhiteSpace::PreWrap)(cacheStatsText),
+                        label(Menlo, 11.0, STATS).set(Property::WhiteSpace, style::WhiteSpace::PreWrap)(renderStatsText),
+                        label(Menlo, 11.0, STATS)(hitTestStatsText)
                     ),
-                    div()
-                        .backgroundColor(simd_float4{0.075,0.09,0.13,0.9})
-                        .padding(style::Size::px(10.0))
-                        .cornerRadius(style::Size::px(8.0))
-                        .display(style::Display::Flex)
-                        .flexDirection(FlexDirection::Col)
-                        .flexGap(style::Size::px(3.0))
+                    card(3.0)
                     (
-                        elements::span().fontSize(style::Size::pt(12.0)).font(ArialBold).color(simd_float4{0.55,0.78,1.0,1.0})(text("Selected node")),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodeIDText),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodeTypeText),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodeStyleText),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodePositionText),
-                        div().display(style::Display::Flex).flexGap(style::Size::px(12.0))
+                        label(ArialBold, 12.0, TITLE)(text("Selected node")),
+                        label(Menlo, 12.0, WHITE)(nodeIDText),
+                        label(Menlo, 12.0, WHITE)(nodeTypeText),
+                        label(Menlo, 12.0, WHITE)(nodeStyleText),
+                        label(Menlo, 12.0, WHITE)(nodePositionText),
+                        div()
+                            .set(Property::Display, style::Display::Flex)
+                            .set(Property::FlexGap, style::Size::px(12.0))
                         (
-                            elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodeWText),
-                            elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodeHText)
+                            label(Menlo, 12.0, WHITE)(nodeWText),
+                            label(Menlo, 12.0, WHITE)(nodeHText)
                         ),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodeLocalBoxText),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodeScrollText),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodeZIndexText),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(nodePathText)
+                        label(Menlo, 12.0, WHITE)(nodeLocalBoxText),
+                        label(Menlo, 12.0, WHITE)(nodeScrollText),
+                        label(Menlo, 12.0, WHITE)(nodeZIndexText),
+                        label(Menlo, 12.0, WHITE)(nodePathText)
+                    ),
+                    card(4.0)
+                    (
+                        label(ArialBold, 12.0, TITLE)(text("Dirty / recompute")),
+                        label(Menlo, 11.0, STATS).set(Property::WhiteSpace, style::WhiteSpace::PreWrap)(dirtyPhaseText),
+                        label(Menlo, 10.0, simd_float4{0.8,0.84,0.92,1.0}).set(Property::WhiteSpace, style::WhiteSpace::PreWrap)(mutationHistoryText)
+                    ),
+                    card(4.0)
+                    (
+                        label(ArialBold, 12.0, TITLE)(text("Hit stack  ·  Shift+Up/Down")),
+                        label(Menlo, 12.0, WHITE)(hitStackText)
+                    ),
+                    card(4.0)
+                    (
+                        label(ArialBold, 12.0, TITLE)(text("Tree")),
+                        label(Menlo, 11.0, simd_float4{0.9,0.93,1.0,1.0}).set(Property::WhiteSpace, style::WhiteSpace::PreWrap)(treeViewText)
                     ),
                     div()
-                        .backgroundColor(simd_float4{0.075,0.09,0.13,0.9})
-                        .padding(style::Size::px(10.0))
-                        .cornerRadius(style::Size::px(8.0))
-                        .display(style::Display::Flex)
-                        .flexDirection(FlexDirection::Col)
-                        .flexGap(style::Size::px(4.0))
+                        .set(Property::Display, style::Display::Flex)
+                        .set(Property::FlexDirection, style::FlexDirection::Col)
                     (
-                        elements::span().fontSize(style::Size::pt(12.0)).font(ArialBold).color(simd_float4{0.55,0.78,1.0,1.0})(text("Dirty / recompute")),
-                        elements::span().fontSize(style::Size::pt(11.0)).font(Menlo).color(simd_float4{0.94,0.96,1.0,1.0}).whiteSpace(style::WhiteSpace::PreWrap)(dirtyPhaseText),
-                        elements::span().fontSize(style::Size::pt(10.0)).font(Menlo).color(simd_float4{0.8,0.84,0.92,1.0}).whiteSpace(style::WhiteSpace::PreWrap)(mutationHistoryText)
-                    ),
-                    div()
-                        .backgroundColor(simd_float4{0.075,0.09,0.13,0.9})
-                        .padding(style::Size::px(10.0))
-                        .cornerRadius(style::Size::px(8.0))
-                        .display(style::Display::Flex)
-                        .flexDirection(FlexDirection::Col)
-                        .flexGap(style::Size::px(4.0))
-                    (
-                        elements::span().fontSize(style::Size::pt(12.0)).font(ArialBold).color(simd_float4{0.55,0.78,1.0,1.0})(text("Hit stack  ·  Shift+Up/Down")),
-                        elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(hitStackText)
-                    ),
-                    div()
-                        .backgroundColor(simd_float4{0.075,0.09,0.13,0.9})
-                        .padding(style::Size::px(10.0))
-                        .cornerRadius(style::Size::px(8.0))
-                        .display(style::Display::Flex)
-                        .flexDirection(FlexDirection::Col)
-                        .flexGap(style::Size::px(4.0))
-                    (
-                        elements::span().fontSize(style::Size::pt(12.0)).font(ArialBold).color(simd_float4{0.55,0.78,1.0,1.0})(text("Tree")),
-                        elements::span().fontSize(style::Size::pt(11.0)).font(Menlo).color(simd_float4{0.9,0.93,1.0,1.0}).whiteSpace(style::WhiteSpace::PreWrap)(treeViewText)
-                    ),
-                    div()
-                        .display(style::Display::Flex)
-                        .flexDirection(FlexDirection::Col)
-                    (
-                        elements::span().fontSize(style::Size::pt(11.0)).font(ArialBold).color(simd_float4{0.55,0.78,1.0,1.0})(text("Pointer")),
-                        div().display(style::Display::Flex).flexGap(style::Size::px(12.0))
+                        label(ArialBold, 11.0, TITLE)(text("Pointer")),
+                        div()
+                            .set(Property::Display, style::Display::Flex)
+                            .set(Property::FlexGap, style::Size::px(12.0))
                         (
-                            elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(mouseXText),
-                            elements::span().fontSize(style::Size::pt(12.0)).font(Menlo).color(simd_float4{1.0,1.0,1.0,1.0})(mouseYText)
+                            label(Menlo, 12.0, WHITE)(mouseXText),
+                            label(Menlo, 12.0, WHITE)(mouseYText)
                         )
                     )
                 )
@@ -293,11 +285,11 @@ namespace Inspector {
         },
         visualizerState{
             div()
-                .backgroundColor(simd_float4{0,0,0,0})
-                .height(style::Size::px(0))
-                .width(style::Size::px(0))
-                .position(style::Position::Fixed)
-                .zIndex(DEBUG_Z_INDEX)
+                .set(Property::BackgroundColor, 0.0, 0.0, 0.0, 0.0)
+                .set(Property::Height, style::Size::px(0))
+                .set(Property::Width, style::Size::px(0))
+                .set(Property::Position, style::Position::Fixed)
+                .set(Property::ZIndex, DEBUG_Z_INDEX)
             (
                 marginOverlayState,
                 paddingOverlayState,
@@ -307,27 +299,27 @@ namespace Inspector {
             )
         }
     {
-        inspectorNodeID = visualizerState.treeNode()->id;
+        Node{Renderer::active().rootTree.getRoot()->id}(visualizerState);
+    }
 
-        panelHeaderState
-            .addEventListener(EventType::MouseDown, [this](auto&, Event& event) {
-                dragLastPosition = event.get<EventType::MouseDown>().position;
-            })
-            .addEventListener(EventType::MouseDrag, [this](auto&, Event& event) {
-                auto position = event.get<EventType::MouseDrag>().position;
-                auto delta = position - dragLastPosition;
+    void Inspector::observe(const messages::Event& event) {
+        lastEventType = event.type;
+
+        if (std::ranges::contains(event.candidates, panelHeaderState.id, &messages::Known::id)) {
+            if (event.type == EventType::MouseDown) {
+                dragLastPosition = std::get<MousePayload>(event.payload).position;
+            } else if (event.type == EventType::MouseDrag) {
+                const auto position = std::get<MousePayload>(event.payload).position;
+                const auto delta = position - dragLastPosition;
                 dragLastPosition = position;
 
                 panelRight -= delta.x;
                 panelTop += delta.y;
                 panelState
-                    .right(style::Size::px(panelRight))
-                    .top(style::Size::px(panelTop));
-            });
-    }
-
-    void Inspector::observe(const Event& event) {
-        lastEventType = event.type;
+                    .set(Property::Right, style::Size::px(panelRight))
+                    .set(Property::Top, style::Size::px(panelTop));
+            }
+        }
 
         switch (event.type) {
             case EventType::MouseDown:
@@ -356,7 +348,7 @@ namespace Inspector {
         hitNodes.erase(
             std::remove_if(hitNodes.begin(), hitNodes.end(), [this](auto* node) {
                 for (auto* current = node; current; current = current->parent) {
-                    if (current->id == inspectorNodeID) {
+                    if (current->id == visualizerState.id) {
                         return true;
                     }
                 }
@@ -480,7 +472,7 @@ namespace Inspector {
         treeViewDetails.clear();
         std::function<void(tree::TreeNode*, std::size_t)> appendTree =
             [&](tree::TreeNode* node, std::size_t depth) {
-                if (!node || node->id == inspectorNodeID) return;
+                if (!node || node->id == visualizerState.id) return;
 
                 nodesById.emplace(node->id, node);
                 treeViewDetails.append(depth * 2, ' ');
@@ -503,7 +495,7 @@ namespace Inspector {
             auto& diagnostics = instrumentation::getDiagnostics();
             const auto& frame = diagnostics.latestFrame();
 
-            frameStatsText.text(std::format(
+            frameStatsText.set(Property::Text, std::format(
                 "frame {}  {:.2f} ms",
                 frame.frameIndex,
                 milliseconds(frame.elapsed)
@@ -523,9 +515,9 @@ namespace Inspector {
                     phases += '\n';
                 }
             }
-            phaseStatsText.text(phases);
+            phaseStatsText.set(Property::Text, phases);
 
-            cacheStatsText.text(std::format(
+            cacheStatsText.set(Property::Text, std::format(
                 "render order  {} hit / {} miss  {:.2f} ms\n"
                 "spec layout   {} hit / {} miss",
                 frame.renderOrderCache.hits,
@@ -535,7 +527,7 @@ namespace Inspector {
                 frame.speculativeLayoutCache.misses
             ));
 
-            renderStatsText.text(std::format(
+            renderStatsText.set(Property::Text, std::format(
                 "{} nodes  {} draws  {} atoms\n{} buffer writes  {:.1f} KiB",
                 frame.render.nodesEncoded,
                 frame.render.drawCalls,
@@ -544,7 +536,7 @@ namespace Inspector {
                 static_cast<double>(frame.render.bufferBytes) / 1024.0
             ));
 
-            hitTestStatsText.text(std::format(
+            hitTestStatsText.set(Property::Text, std::format(
                 "{} hit tests  {} examined  {} hits  {:.2f} ms",
                 frame.hitTests.calls,
                 frame.hitTests.nodesExamined,
@@ -582,7 +574,7 @@ namespace Inspector {
             } else {
                 dirtyDetails = "No selected node";
             }
-            dirtyPhaseText.text(dirtyDetails);
+            dirtyPhaseText.set(Property::Text, dirtyDetails);
 
             std::string mutations;
             std::size_t mutationCount = 0;
@@ -622,45 +614,46 @@ namespace Inspector {
                     }
                 }
             }
-            mutationHistoryText.text(
+            mutationHistoryText.set(
+                Property::Text,
                 mutations.empty() ? "No recent relevant mutations" : mutations
             );
         }
 
         updateSelectionOverlay(selectedNode);
     
-        nodeIDText.text(nodeIdLabel());
-        nodeTypeText.text(nodeTypeLabel());
-        hitStackText.text(hitStackLabel());
-        nodeStyleText.text(nodeStyleLabel());
-        nodePositionText.text(nodePositionLabel());
-        nodeWText.text(nodeWidthLabel());
-        nodeHText.text(nodeHeightLabel());
-        nodeLocalBoxText.text(nodeLocalBoxLabel());
-        nodeScrollText.text(nodeScrollLabel());
-        nodeZIndexText.text(nodeZIndexLabel());
-        nodePathText.text(nodePathLabel());
-        treeViewText.text(treeViewDetails);
-        mouseXText.text(mouseXLabel());
-        mouseYText.text(mouseYLabel());
+        nodeIDText.set(Property::Text, nodeIdLabel());
+        nodeTypeText.set(Property::Text, nodeTypeLabel());
+        hitStackText.set(Property::Text, hitStackLabel());
+        nodeStyleText.set(Property::Text, nodeStyleLabel());
+        nodePositionText.set(Property::Text, nodePositionLabel());
+        nodeWText.set(Property::Text, nodeWidthLabel());
+        nodeHText.set(Property::Text, nodeHeightLabel());
+        nodeLocalBoxText.set(Property::Text, nodeLocalBoxLabel());
+        nodeScrollText.set(Property::Text, nodeScrollLabel());
+        nodeZIndexText.set(Property::Text, nodeZIndexLabel());
+        nodePathText.set(Property::Text, nodePathLabel());
+        treeViewText.set(Property::Text, treeViewDetails);
+        mouseXText.set(Property::Text, mouseXLabel());
+        mouseYText.set(Property::Text, mouseYLabel());
     }
 
     void Inspector::updateSelectionOverlay(tree::TreeNode* node) {
         if (!node || !node->layout.has_value()) {
             auto hide = [](auto& overlay) {
                 overlay
-                    .left(style::Size::px(-10000.0f))
-                    .top(style::Size::px(-10000.0f))
-                    .width(style::Size::px(0.0f))
-                    .height(style::Size::px(0.0f));
+                    .set(Property::Left, style::Size::px(-10000.0f))
+                    .set(Property::Top, style::Size::px(-10000.0f))
+                    .set(Property::Width, style::Size::px(0.0f))
+                    .set(Property::Height, style::Size::px(0.0f));
             };
             hide(marginOverlayState);
             hide(paddingOverlayState);
             hide(contentOverlayState);
             selectionLabelState
-                .left(style::Size::px(-10000.0f))
-                .top(style::Size::px(-10000.0f));
-            selectionLabelText.text("None");
+                .set(Property::Left, style::Size::px(-10000.0f))
+                .set(Property::Top, style::Size::px(-10000.0f));
+            selectionLabelText.set(Property::Text, "None");
             return;
         }
 
@@ -674,16 +667,16 @@ namespace Inspector {
             : ResolvedMargins{};
 
         marginOverlayState
-            .left(style::Size::px(box.x - margins.left))
-            .top(style::Size::px(box.y - margins.top))
-            .width(style::Size::px(box.width + margins.left + margins.right))
-            .height(style::Size::px(box.height + margins.top + margins.bottom));
+            .set(Property::Left, style::Size::px(box.x - margins.left))
+            .set(Property::Top, style::Size::px(box.y - margins.top))
+            .set(Property::Width, style::Size::px(box.width + margins.left + margins.right))
+            .set(Property::Height, style::Size::px(box.height + margins.top + margins.bottom));
 
         paddingOverlayState
-            .left(style::Size::px(box.x))
-            .top(style::Size::px(box.y))
-            .width(style::Size::px(box.width))
-            .height(style::Size::px(box.height));
+            .set(Property::Left, style::Size::px(box.x))
+            .set(Property::Top, style::Size::px(box.y))
+            .set(Property::Width, style::Size::px(box.width))
+            .set(Property::Height, style::Size::px(box.height));
 
         const auto& padding = result.sizeResult.padding;
         float paddingTop = std::holds_alternative<float>(padding.top) ? std::get<float>(padding.top) : 0.0f;
@@ -691,12 +684,12 @@ namespace Inspector {
         float paddingBottom = std::holds_alternative<float>(padding.bottom) ? std::get<float>(padding.bottom) : 0.0f;
         float paddingLeft = std::holds_alternative<float>(padding.left) ? std::get<float>(padding.left) : 0.0f;
         contentOverlayState
-            .left(style::Size::px(box.x + paddingLeft))
-            .top(style::Size::px(box.y + paddingTop))
-            .width(style::Size::px(std::max(0.0f, box.width - paddingLeft - paddingRight)))
-            .height(style::Size::px(std::max(0.0f, box.height - paddingTop - paddingBottom)));
+            .set(Property::Left, style::Size::px(box.x + paddingLeft))
+            .set(Property::Top, style::Size::px(box.y + paddingTop))
+            .set(Property::Width, style::Size::px(std::max(0.0f, box.width - paddingLeft - paddingRight)))
+            .set(Property::Height, style::Size::px(std::max(0.0f, box.height - paddingTop - paddingBottom)));
 
-        selectionLabelText.text(std::format(
+        selectionLabelText.set(Property::Text, std::format(
             "{}#{}  {:.0f}×{:.0f}",
             node->metadata.displayName,
             node->id,
@@ -704,8 +697,8 @@ namespace Inspector {
             box.height
         ));
         selectionLabelState
-            .left(style::Size::px(box.x))
-            .top(style::Size::px(std::max(0.0f, box.y - 22.0f)));
+            .set(Property::Left, style::Size::px(box.x))
+            .set(Property::Top, style::Size::px(std::max(0.0f, box.y - 22.0f)));
     }
 
     // store state
@@ -793,7 +786,4 @@ namespace Inspector {
         return my;
     }
 
-    NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> Inspector::visualizer() {
-        return this->visualizerState;
-    }
 };

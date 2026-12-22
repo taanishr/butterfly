@@ -1,8 +1,6 @@
-
 #pragma once
 
-#include "gui/primitives/div.hpp"
-#include "node_builder.hpp"
+#include "inspector_runtime.hpp"
 #include "gui/tree/render_tree.hpp"
 #include "gui/layout/sizing.hpp"
 #include <cstddef>
@@ -20,12 +18,11 @@ inline constexpr bool GUI_INSPECTOR_ENABLED = GUI_ENABLE_INSPECTOR;
 constexpr int64_t DEBUG_Z_INDEX = std::numeric_limits<int64_t>::max();
 
 namespace Inspector {
-    using namespace elements;
     using namespace gui;
 
     struct Inspector {
         Inspector();
-        void observe(const Event& event);
+        void observe(const messages::Event& event);
 
         simd_float2 getMouseState();
         std::string nodeIdLabel();
@@ -42,7 +39,6 @@ namespace Inspector {
         std::string mouseXLabel();
         std::string mouseYLabel();
         void updateSelectionOverlay(tree::TreeNode* node);
-        NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> visualizer();
 
         std::optional<EventType> lastEventType;
         std::optional<MousePayload> lastMouse;
@@ -51,36 +47,6 @@ namespace Inspector {
         float panelRight = 12.0f;
         float panelTop = 12.0f;
         simd_float2 dragLastPosition{0.0f, 0.0f};
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> mouseXText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> mouseYText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodeIDText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodeTypeText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> hitStackText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodeStyleText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodePositionText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodeWText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodeHText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodeLocalBoxText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodeScrollText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodeZIndexText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> nodePathText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> frameStatsText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> phaseStatsText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> cacheStatsText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> renderStatsText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> hitTestStatsText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> dirtyPhaseText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> mutationHistoryText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> treeViewText;
-        NodeBuilder<Text<TextStorage>, TextProcessor<TextStorage, TextUniforms>> selectionLabelText;
-        NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> marginOverlayState;
-        NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> paddingOverlayState;
-        NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> contentOverlayState;
-        NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> selectionLabelState;
-        NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> panelHeaderState;
-        NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> panelState;
-        NodeBuilder<Div<DivStorage>, DivProcessor<DivStorage, DivUniforms>> visualizerState;
-        uint64_t inspectorNodeID;
         std::size_t selectedHitIndex = 0;
         std::size_t hitNodeCount = 0;
         std::optional<uint64_t> topNodeID;
@@ -103,5 +69,34 @@ namespace Inspector {
         std::optional<std::string> htNodePath;
         std::string hitStackDetails{"hit: None"};
         std::string treeViewDetails{"tree: None"};
+        Node mouseXText;
+        Node mouseYText;
+        Node nodeIDText;
+        Node nodeTypeText;
+        Node hitStackText;
+        Node nodeStyleText;
+        Node nodePositionText;
+        Node nodeWText;
+        Node nodeHText;
+        Node nodeLocalBoxText;
+        Node nodeScrollText;
+        Node nodeZIndexText;
+        Node nodePathText;
+        Node frameStatsText;
+        Node phaseStatsText;
+        Node cacheStatsText;
+        Node renderStatsText;
+        Node hitTestStatsText;
+        Node dirtyPhaseText;
+        Node mutationHistoryText;
+        Node treeViewText;
+        Node selectionLabelText;
+        Node marginOverlayState;
+        Node paddingOverlayState;
+        Node contentOverlayState;
+        Node selectionLabelState;
+        Node panelHeaderState;
+        Node panelState;
+        Node visualizerState;
     };
 };

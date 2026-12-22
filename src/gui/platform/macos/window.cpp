@@ -200,7 +200,11 @@ void AppDelegate::sendEvent(const tree::TreeNode* target, EventType type, gui::E
         candidates.push_back({node->id});
     }
 
-    transport::append(connections, eventConnection, messages::frame(0, messages::Event{type, std::move(candidates), payload}));
+    const messages::Event event{type, std::move(candidates), payload};
+    if (inspector) {
+        inspector->observe(event);
+    }
+    transport::append(connections, eventConnection, messages::frame(0, event));
 }
 
 void AppDelegate::setFocused(uint64_t nodeId) {
@@ -264,6 +268,10 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
     gui::ContextManager::initContext(device, view);
 
     viewDelegate = std::make_unique<MTKViewDelegate>(device,view);
+
+    if constexpr (GUI_INSPECTOR_ENABLED) {
+        inspector.emplace();
+    }
 
     auto& tree = viewDelegate->renderer->rootTree;
     std::thread{messageThread, std::ref(connections), connection, std::ref(tree.writeChannel), std::ref(tree.snapshotChannel)}.detach();

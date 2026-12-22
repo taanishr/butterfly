@@ -44,6 +44,8 @@ set(GUI_SOURCES
     abi/butterfly.cpp
     gui/context/context_manager.cpp
     gui/context/ui_context.cpp
+    gui/debug/inspector.cpp
+    gui/debug/inspector_runtime.cpp
     gui/debug/instrumentation.cpp
     gui/debug/printers.cpp
     gui/layout/block.cpp
