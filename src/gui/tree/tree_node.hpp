@@ -19,8 +19,6 @@ namespace tree {
     using layout::LineFragment;
     using layout::Placed;
     using layout::PreLayoutResult;
-    using gui::Event;
-    using gui::EventType;
     using gui::UIContext;
     using style::AlignContent;
     using style::AlignItems;
@@ -107,8 +105,6 @@ namespace tree {
         int depth;
     };
     
-    using EventHandler = std::function<void(Event&)>;
-
     // this provides additional metadata on the nature of a box
     // i.e. is it anonymouus
     // and separates what its display name is (svg, span, div) from its backing element (div will be alot of backing elements)
@@ -134,50 +130,6 @@ namespace tree {
 
         ~TreeNode() {
             instrumentation::removeNode(id);
-        }
-
-        void addEventListener(EventType type, EventHandler handler) {
-            eventHandlers[type].push_back(std::move(handler));
-        }
-
-        TreeNode* dispatch(Event& event) {
-            if (pendingDelete) {
-                return nullptr;
-            }
-
-            auto it = eventHandlers.find(event.type);
-            if (it != eventHandlers.end()) {
-                for (auto& handler : it->second) {
-                    if (event.propagationStopped || pendingDelete) {
-                        break;
-                    }
-                    handler(event);
-                }
-            }
-
-            if (event.type == EventType::ScrollWheel && shared.overflow == Overflow::Scroll) {
-                auto& scroll = event.get<EventType::ScrollWheel>();
-                float maxScrollX = 0.0f;
-                float maxScrollY = 0.0f;
-                if (layout.has_value()) {
-                    maxScrollX = std::max(0.0f, scrollContentSize.x - scrollViewportSize.x);
-                    maxScrollY = std::max(0.0f, scrollContentSize.y - scrollViewportSize.y);
-                }
-                auto oldScrollOffset = scrollOffset;
-
-                scrollOffset.x = std::clamp(scrollOffset.x - scroll.dx, 0.0f, maxScrollX);
-                scrollOffset.y = std::clamp(scrollOffset.y - scroll.dy, 0.0f, maxScrollY);
-                event.stopPropagation();
-                if (oldScrollOffset.x != scrollOffset.x || oldScrollOffset.y != scrollOffset.y) {
-                    return this;
-                }
-            }
-
-            if (!event.propagationStopped && parent) {
-                return parent->dispatch(event);
-            }
-
-            return nullptr;
         }
 
         bool establishesStackingContext() const {
@@ -290,7 +242,6 @@ namespace tree {
         std::optional<LayoutResult> layout;
         std::optional<bidi::TextBidiInput> textBidiInput;
         std::optional<Placed> placed;
-        std::unordered_map<EventType, std::vector<EventHandler>> eventHandlers;
         std::any finalized;
         simd_float2 globalOffset {0.0f, 0.0f};
         simd_float2 scrollOffset {0.0f, 0.0f};

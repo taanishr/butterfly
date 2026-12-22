@@ -54,7 +54,6 @@ namespace transport {
     struct Socket {
         int fd;
         std::vector<std::byte> pending;
-        std::vector<std::byte> outgoing;
     };
 
     struct Shared {

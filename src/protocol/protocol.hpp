@@ -7,6 +7,7 @@ enum class MessageTag : uint8_t {
     Read,
     EOS, // end of stream
     Ack,
+    Event,
 };
 
 enum class WriteTag : uint8_t {

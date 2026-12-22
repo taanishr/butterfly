@@ -121,6 +121,17 @@ namespace serialization {
         }, ack);
     }
 
+    void serialize(std::vector<std::byte>& bytes, const messages::Event& event) {
+        write(bytes, event.type);
+        write(bytes, static_cast<uint32_t>(event.candidates.size()));
+        for (const auto& candidate : event.candidates) {
+            write(bytes, candidate.id);
+        }
+        std::visit([&](const auto& payload) {
+            write(bytes, payload);
+        }, event.payload);
+    }
+
     void serialize(std::vector<std::byte>& bytes, const messages::Message& message) {
         std::visit(Overloaded{
             [&](const messages::Write& op) {
@@ -137,6 +148,10 @@ namespace serialization {
             [&](const messages::Ack& ack) {
                 write(bytes, MessageTag::Ack);
                 serialize(bytes, ack);
+            },
+            [&](const messages::Event& event) {
+                write(bytes, MessageTag::Event);
+                serialize(bytes, event);
             },
         }, message);
     }
@@ -397,6 +412,61 @@ namespace serialization {
         return std::unexpected{DeserializationFailure::InvalidValue};
     }
 
+    std::expected<gui::EventPayload, DeserializationFailure> deserializePayload(gui::EventType type, std::span<const std::byte>& bytes) {
+        switch (type) {
+            case gui::EventType::MouseDown:
+            case gui::EventType::MouseUp:
+            case gui::EventType::MouseMove:
+            case gui::EventType::MouseDrag:
+            case gui::EventType::MouseEnter:
+            case gui::EventType::MouseLeave:
+            case gui::EventType::Click: {
+                return read<gui::MousePayload>(bytes);
+            }
+            case gui::EventType::KeyDown:
+            case gui::EventType::KeyUp: {
+                return read<gui::KeyboardPayload>(bytes);
+            }
+            case gui::EventType::Focus:
+            case gui::EventType::Blur: {
+                return read<gui::FocusPayload>(bytes);
+            }
+            case gui::EventType::ScrollWheel: {
+                return read<gui::ScrollPayload>(bytes);
+            }
+        }
+
+        return std::unexpected{DeserializationFailure::InvalidValue};
+    }
+
+    std::expected<messages::Event, DeserializationFailure> deserializeEvent(std::span<const std::byte>& bytes) {
+        const auto type = read<gui::EventType>(bytes);
+        if (!type) {
+            return std::unexpected{type.error()};
+        }
+
+        const auto count = read<uint32_t>(bytes);
+        if (!count) {
+            return std::unexpected{count.error()};
+        }
+
+        std::vector<messages::Known> candidates;
+        for (uint32_t i = 0; i < *count; ++i) {
+            const auto id = read<uint64_t>(bytes);
+            if (!id) {
+                return std::unexpected{id.error()};
+            }
+            candidates.push_back({*id});
+        }
+
+        const auto payload = deserializePayload(*type, bytes);
+        if (!payload) {
+            return std::unexpected{payload.error()};
+        }
+
+        return messages::Event{*type, std::move(candidates), *payload};
+    }
+
     std::expected<messages::Message, DeserializationFailure> deserialize(std::span<const std::byte>& bytes) {
         const auto tag = read<MessageTag>(bytes);
         if (!tag) {
@@ -415,6 +485,9 @@ namespace serialization {
             }
             case MessageTag::Ack: {
                 return deserializeAck(bytes);
+            }
+            case MessageTag::Event: {
+                return deserializeEvent(bytes);
             }
         }
 

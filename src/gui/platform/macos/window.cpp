@@ -14,6 +14,7 @@
 #include "gui/rendering/renderer.hpp"
 #include "gui/rendering/renderer_constants.hpp"
 #include "gui/server/message_thread.hpp"
+#include "protocol/framing.hpp"
 #include <CoreFoundation/CFCGTypes.h>
 #include <memory>
 #include <objc/message.h>
@@ -25,7 +26,6 @@
 HandlerState hs {};
 
 using gui::ContextManager;
-using gui::Event;
 using gui::EventType;
 using gui::FocusPayload;
 using gui::KeyboardPayload;
@@ -173,9 +173,10 @@ void MTKViewDelegate::drawInMTKView(MTK::View* view)
 }
 
 
-AppDelegate::AppDelegate(transport::ConnectionManager& connections, transport::ConnectionID connection):
+AppDelegate::AppDelegate(transport::ConnectionManager& connections, transport::ConnectionID connection, transport::ConnectionID eventConnection):
     connections{connections},
-    connection{connection}
+    connection{connection},
+    eventConnection{eventConnection}
 {
 }
 
@@ -193,6 +194,15 @@ void AppDelegate::applicationWillFinishLaunching(NS::Notification* notification)
     app->setActivationPolicy(NS::ActivationPolicyRegular);
 }
 
+void AppDelegate::sendEvent(const tree::TreeNode* target, EventType type, gui::EventPayload payload) {
+    std::vector<messages::Known> candidates;
+    for (const auto* node = target; node; node = node->parent) {
+        candidates.push_back({node->id});
+    }
+
+    transport::append(connections, eventConnection, messages::frame(0, messages::Event{type, std::move(candidates), payload}));
+}
+
 void AppDelegate::setFocused(uint64_t nodeId) {
     if (focused == nodeId) {
         return;
@@ -203,17 +213,11 @@ void AppDelegate::setFocused(uint64_t nodeId) {
     focused = nodeId;
 
     if (oldFocused && nodes.contains(*oldFocused)) {
-        Event blur;
-        blur.type = EventType::Blur;
-        blur.payload = FocusPayload{};
-        nodes.at(*oldFocused)->dispatch(blur);
+        sendEvent(nodes.at(*oldFocused), EventType::Blur, FocusPayload{});
     }
 
     if (nodes.contains(nodeId)) {
-        Event focus;
-        focus.type = EventType::Focus;
-        focus.payload = FocusPayload{};
-        nodes.at(nodeId)->dispatch(focus);
+        sendEvent(nodes.at(nodeId), EventType::Focus, FocusPayload{});
     }
 }
 
@@ -272,30 +276,22 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
 
     
     hs.keyDownHandler = [this](int keyCode, Modifiers modifiers){
-        Event e;
-        e.type = EventType::KeyDown;
-        e.payload = KeyboardPayload{
-            .keyCode = keyCode,
-            .modifiers = modifiers
-        };
-
         auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
         if (this->focused && nodes.contains(*this->focused)) {
-            nodes.at(*this->focused)->dispatch(e);
+            this->sendEvent(nodes.at(*this->focused), EventType::KeyDown, KeyboardPayload{
+                .keyCode = keyCode,
+                .modifiers = modifiers
+            });
         }
     };
 
     hs.keyUpHandler = [this](int keyCode, Modifiers modifiers){
-        Event e;
-        e.type = EventType::KeyUp;
-        e.payload = KeyboardPayload{
-            .keyCode = keyCode,
-            .modifiers = modifiers
-        };
-
         auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
         if (this->focused && nodes.contains(*this->focused)) {
-            nodes.at(*this->focused)->dispatch(e);
+            this->sendEvent(nodes.at(*this->focused), EventType::KeyUp, KeyboardPayload{
+                .keyCode = keyCode,
+                .modifiers = modifiers
+            });
         }
     };
 
@@ -307,17 +303,13 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             return;
         }
 
-        Event e;
-        e.type = EventType::MouseDown;
-        e.payload = MousePayload{
+        this->mouseDownTarget = htnode->id;
+        this->setFocused(htnode->id);
+        this->sendEvent(htnode, EventType::MouseDown, MousePayload{
             .position = testPoint,
             .button = button,
             .modifiers = modifiers
-        };
-        
-        this->mouseDownTarget = htnode->id;
-        this->setFocused(htnode->id);
-        htnode->dispatch(e);
+        });
     };
 
     hs.mouseUpHandler = [this](float x, float y, MouseButton button, Modifiers modifiers){
@@ -334,17 +326,10 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             .modifiers = modifiers
         };
 
-        Event e;
-        e.type = EventType::MouseUp;
-        e.payload = payload;
-
-        htnode->dispatch(e);
+        this->sendEvent(htnode, EventType::MouseUp, payload);
 
         if (this->mouseDownTarget == htnode->id) {
-            Event click;
-            click.type = EventType::Click;
-            click.payload = payload;
-            htnode->dispatch(click);
+            this->sendEvent(htnode, EventType::Click, payload);
         }
 
         this->mouseDownTarget.reset();
@@ -368,27 +353,18 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
         if (this->hovered != hitId) {
             auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
             if (this->hovered && nodes.contains(*this->hovered)) {
-                Event leave;
-                leave.type = EventType::MouseLeave;
-                leave.payload = payload;
-                nodes.at(*this->hovered)->dispatch(leave);
+                this->sendEvent(nodes.at(*this->hovered), EventType::MouseLeave, payload);
             }
 
             this->hovered = hitId;
 
             if (htnode) {
-                Event enter;
-                enter.type = EventType::MouseEnter;
-                enter.payload = payload;
-                htnode->dispatch(enter);
+                this->sendEvent(htnode, EventType::MouseEnter, payload);
             }
         }
 
         if (htnode) {
-            Event move;
-            move.type = EventType::MouseMove;
-            move.payload = payload;
-            htnode->dispatch(move);
+            this->sendEvent(htnode, EventType::MouseMove, payload);
         }
     };
 
@@ -401,15 +377,11 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
         simd_float2 testPoint{0.0f, 0.0f};
         this->hitTest(x, y, testPoint);
 
-        Event e;
-        e.type = EventType::MouseDrag;
-        e.payload = MousePayload{
+        this->sendEvent(nodes.at(*this->mouseDownTarget), EventType::MouseDrag, MousePayload{
             .position = testPoint,
             .button = button,
             .modifiers = modifiers
-        };
-
-        nodes.at(*this->mouseDownTarget)->dispatch(e);
+        });
     };
 
     hs.scrollWheelHandler = [this](float dx, float dy, float x, float y, Modifiers modifiers) {
@@ -424,17 +396,26 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             scrollNode = root;
         }
 
-        Event e;
-        e.type = EventType::ScrollWheel;
-        e.payload = ScrollPayload{
+        this->sendEvent(scrollNode, EventType::ScrollWheel, ScrollPayload{
             .position = testPoint,
             .dx = dx,
             .dy = dy,
             .modifiers = modifiers
-        };
+        });
 
-        if (auto* dirtyScrollNode = scrollNode->dispatch(e)) {
-            currTree.markDirty(dirtyScrollNode,
+        while (scrollNode && scrollNode->shared.overflow != style::Overflow::Scroll) {
+            scrollNode = scrollNode->parent;
+        }
+        if (!scrollNode) return;
+
+        const auto oldOffset = scrollNode->scrollOffset;
+        const float maxScrollX = std::max(0.0f, scrollNode->scrollContentSize.x - scrollNode->scrollViewportSize.x);
+        const float maxScrollY = std::max(0.0f, scrollNode->scrollContentSize.y - scrollNode->scrollViewportSize.y);
+        scrollNode->scrollOffset.x = std::clamp(oldOffset.x - dx, 0.0f, maxScrollX);
+        scrollNode->scrollOffset.y = std::clamp(oldOffset.y - dy, 0.0f, maxScrollY);
+
+        if (oldOffset.x != scrollNode->scrollOffset.x || oldOffset.y != scrollNode->scrollOffset.y) {
+            currTree.markDirty(scrollNode,
                 DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize);
         }
     };
@@ -471,7 +452,7 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
 
     window->makeKeyAndOrderFront(nullptr);
     
-    AppKit_Extensions::setTitleBarTransparent(reinterpret_cast<void*>(window));
+    // AppKit_Extensions::setTitleBarTransparent(reinterpret_cast<void*>(window));
     // AppKit_Extensions::setWindowTransparent(reinterpret_cast<void*>(window));
     
     NS::Application* app = reinterpret_cast<NS::Application*>(notification->object());

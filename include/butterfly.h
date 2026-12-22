@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -290,6 +291,71 @@ typedef struct {
     size_t count;
 } BFValue;
 
+typedef enum {
+    BF_EVENT_MOUSE_DOWN,
+    BF_EVENT_MOUSE_UP,
+    BF_EVENT_MOUSE_MOVE,
+    BF_EVENT_MOUSE_DRAG,
+    BF_EVENT_MOUSE_ENTER,
+    BF_EVENT_MOUSE_LEAVE,
+    BF_EVENT_CLICK,
+    BF_EVENT_KEY_DOWN,
+    BF_EVENT_KEY_UP,
+    BF_EVENT_FOCUS,
+    BF_EVENT_BLUR,
+    BF_EVENT_SCROLL_WHEEL,
+} BFEventType;
+
+typedef enum {
+    BF_MOUSE_BUTTON_NONE,
+    BF_MOUSE_BUTTON_LEFT,
+    BF_MOUSE_BUTTON_MIDDLE,
+    BF_MOUSE_BUTTON_RIGHT,
+} BFMouseButton;
+
+typedef struct {
+    bool shift;
+    bool ctrl;
+    bool alt;
+    bool meta;
+} BFModifiers;
+
+typedef struct {
+    float x;
+    float y;
+    BFMouseButton button;
+    BFModifiers modifiers;
+} BFMousePayload;
+
+typedef struct {
+    int keyCode;
+    BFModifiers modifiers;
+} BFKeyboardPayload;
+
+typedef struct {
+    float x;
+    float y;
+    float dx;
+    float dy;
+    BFModifiers modifiers;
+} BFScrollPayload;
+
+typedef struct {
+    BFEventType type;
+    const uint64_t* candidates;
+    size_t candidateCount;
+    union {
+        BFMousePayload mouse;
+        BFKeyboardPayload keyboard;
+        BFScrollPayload scroll;
+    };
+} BFEvent;
+
+typedef struct {
+    const BFEvent* events;
+    size_t count;
+} BFEvents;
+
 typedef struct BFRuntime BFRuntime;
 
 #ifdef __cplusplus
@@ -309,6 +375,7 @@ void bf_remove(BFRuntime* runtime, BFNodeId node);
 BFCreatedIds bf_publish_writes(BFRuntime* runtime);
 // return's ptrs are valid until next bf_read
 BFValue bf_read(BFRuntime* runtime, uint64_t nodeId, BFPropertyId property);
+BFEvents bf_wait_events(BFRuntime* runtime);
 
 #ifdef __cplusplus
 }

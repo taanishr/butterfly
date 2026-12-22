@@ -72,15 +72,56 @@ namespace {
             }
         }, operand);
     }
+
+    BFModifiers toC(const gui::Modifiers& modifiers) {
+        return {modifiers.shift, modifiers.ctrl, modifiers.alt, modifiers.meta};
+    }
+
+    BFEvent toC(const messages::Event& event) {
+        BFEvent converted{
+            .type = static_cast<BFEventType>(event.type),
+            .candidates = reinterpret_cast<const uint64_t*>(event.candidates.data()),
+            .candidateCount = event.candidates.size()
+        };
+
+        std::visit(Overloaded{
+            [&](const gui::MousePayload& mouse) {
+                converted.mouse = {
+                    mouse.position.x,
+                    mouse.position.y,
+                    static_cast<BFMouseButton>(mouse.button),
+                    toC(mouse.modifiers)
+                };
+            },
+            [&](const gui::KeyboardPayload& keyboard) {
+                converted.keyboard = {keyboard.keyCode, toC(keyboard.modifiers)};
+            },
+            [&](const gui::ScrollPayload& scroll) {
+                converted.scroll = {
+                    scroll.position.x,
+                    scroll.position.y,
+                    scroll.dx,
+                    scroll.dy,
+                    toC(scroll.modifiers)
+                };
+            },
+            [](const gui::FocusPayload&) {}
+        }, event.payload);
+
+        return converted;
+    }
 }
 
 struct BFRuntime {
     transport::ConnectionManager& connections;
     transport::ConnectionID connection;
+    transport::ConnectionID eventConnection;
     std::vector<messages::Write> pendingWrites;
     std::vector<uint64_t> createdIds;
     std::vector<messages::Operand> readValue;
     std::vector<BFOperand> readOperands;
+    std::vector<messages::Event> receivedEvents;
+    std::vector<BFEvent> events;
     uint64_t nextLocalId{0};
     uint32_t nextFrameId{0};
 };
@@ -88,10 +129,11 @@ struct BFRuntime {
 void bf_run_shared(void (*entry)(BFRuntime* runtime, void* args), void* args) {
     transport::ConnectionManager connections;
     const auto [guiConnection, runtimeConnection] = *connections.setup_shared();
-    BFRuntime runtime{connections, runtimeConnection};
+    const auto [guiEvents, runtimeEvents] = *connections.setup_shared();
+    BFRuntime runtime{connections, runtimeConnection, runtimeEvents};
 
     std::thread{entry, &runtime, args}.detach();
-    runGui(connections, guiConnection);
+    runGui(connections, guiConnection, guiEvents);
 }
 
 BFRuntime* bf_launch_gui(void) {
@@ -99,34 +141,42 @@ BFRuntime* bf_launch_gui(void) {
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) {
         return nullptr;
     }
-    if (fds[1] == 3) {
-        std::swap(fds[0], fds[1]);
-    }
     const auto [runtimeFd, guiFd] = fds;
+
+    int eventFds[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, eventFds) != 0) {
+        close(runtimeFd);
+        close(guiFd);
+        return nullptr;
+    }
+    const auto [runtimeEventFd, guiEventFd] = eventFds;
 
     Dl_info library;
     dladdr(reinterpret_cast<const void*>(&bf_launch_gui), &library);
     std::string path = std::filesystem::path{library.dli_fname}.parent_path() / "butterfly-gui";
-    char* argv[] = {path.data(), nullptr};
+    std::string fdArg = std::to_string(guiFd);
+    std::string eventFdArg = std::to_string(guiEventFd);
+    char* argv[] = {path.data(), fdArg.data(), eventFdArg.data(), nullptr};
 
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_addclose(&actions, runtimeFd);
-    posix_spawn_file_actions_adddup2(&actions, guiFd, 3);
-    posix_spawn_file_actions_addclose(&actions, guiFd);
+    posix_spawn_file_actions_addclose(&actions, runtimeEventFd);
 
     pid_t pid;
     const int result = posix_spawn(&pid, path.c_str(), &actions, nullptr, argv, *_NSGetEnviron());
     posix_spawn_file_actions_destroy(&actions);
     close(guiFd);
+    close(guiEventFd);
 
     if (result != 0) {
         close(runtimeFd);
+        close(runtimeEventFd);
         return nullptr;
     }
 
     auto* connections = new transport::ConnectionManager;
-    return new BFRuntime{*connections, *connections->setup_ipc(runtimeFd)};
+    return new BFRuntime{*connections, *connections->setup_ipc(runtimeFd), *connections->setup_ipc(runtimeEventFd)};
 }
 
 BFNodeId bf_create(BFRuntime* runtime, BFElementKind kind) {
@@ -223,4 +273,28 @@ BFValue bf_read(BFRuntime* runtime, uint64_t nodeId, BFPropertyId property) {
     }
 
     return {runtime->readOperands.data(), runtime->readOperands.size()};
+}
+
+BFEvents bf_wait_events(BFRuntime* runtime) {
+    runtime->receivedEvents.clear();
+    runtime->events.clear();
+
+    while (runtime->receivedEvents.empty()) {
+        transport::wait(runtime->connections, runtime->eventConnection);
+        const auto drained = transport::drain(runtime->connections, runtime->eventConnection);
+        if (!drained) {
+            _exit(0);
+        }
+
+        for (const auto& frame : *drained) {
+            const auto [id, message] = messages::unframe(frame);
+            runtime->receivedEvents.push_back(std::get<messages::Event>(*message));
+        }
+    }
+
+    for (const auto& event : runtime->receivedEvents) {
+        runtime->events.push_back(toC(event));
+    }
+
+    return {runtime->events.data(), runtime->events.size()};
 }

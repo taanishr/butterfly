@@ -49,17 +49,19 @@ public:
 
 class AppDelegate : public NS::ApplicationDelegate {
 public:
-    AppDelegate(transport::ConnectionManager& connections, transport::ConnectionID connection);
+    AppDelegate(transport::ConnectionManager& connections, transport::ConnectionID connection, transport::ConnectionID eventConnection);
     ~AppDelegate();
     
     void applicationWillFinishLaunching(NS::Notification* notification) override;
     void applicationDidFinishLaunching(NS::Notification* notification) override;
     bool applicationShouldTerminateAfterLastWindowClosed(NS::Application* sender) override;
+    void sendEvent(const tree::TreeNode* target, gui::EventType type, gui::EventPayload payload);
     void setFocused(uint64_t nodeId);
     tree::TreeNode* hitTest(float x, float y, simd_float2& testPoint);
 
     transport::ConnectionManager& connections;
     transport::ConnectionID connection;
+    transport::ConnectionID eventConnection;
     NS::Window* window;
     MTK::View* view;
     MTL::Device* device;

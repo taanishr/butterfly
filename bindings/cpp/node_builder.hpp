@@ -16,6 +16,18 @@ namespace gui {
 
         void remove() {
             bf_remove(currentRuntime->connection, node->id);
+            if (node->id.tag == BF_NODE_KNOWN) {
+                currentRuntime->nodes.erase(node->id.id);
+            }
+        }
+
+        template <typename Handler>
+        Derived& addEventListener(EventType type, Handler handler) {
+            node->handlers[type].push_back([handler = std::move(handler)](const std::shared_ptr<Node>& target, Event& event) mutable {
+                Derived builder{target};
+                handler(builder, event);
+            });
+            return static_cast<Derived&>(*this);
         }
 
     protected:

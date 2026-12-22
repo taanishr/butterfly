@@ -6,12 +6,10 @@
 #include "gui/platform/macos/window.hpp"
 #include "startup.hpp"
 
-void runGui(transport::ConnectionManager& connections, transport::ConnectionID connection) {
-    sleep(1);
-
+void runGui(transport::ConnectionManager& connections, transport::ConnectionID connection, transport::ConnectionID eventConnection) {
     NS::AutoreleasePool* autoreleasePool = NS::AutoreleasePool::alloc()->init();
 
-    AppDelegate appDelegate{connections, connection};
+    AppDelegate appDelegate{connections, connection, eventConnection};
 
     NS::Application* app = NS::Application::sharedApplication();
     app->setDelegate(&appDelegate);
@@ -20,8 +18,9 @@ void runGui(transport::ConnectionManager& connections, transport::ConnectionID c
     autoreleasePool->release();
 }
 
-void bf_gui_main(int fd) {
+void bf_gui_main(int fd, int eventFd) {
     transport::ConnectionManager connections;
     const auto connection = *connections.setup_ipc(fd);
-    runGui(connections, connection);
+    const auto eventConnection = *connections.setup_ipc(eventFd);
+    runGui(connections, connection, eventConnection);
 }

@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <butterfly.h>
+#include <simd/simd.h>
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace gui {
     enum class Unit {
@@ -180,5 +182,70 @@ namespace gui {
         EaseInQuad = BF_EASING_EASE_IN_QUAD,
         EaseOutQuad = BF_EASING_EASE_OUT_QUAD,
         EaseInOutQuad = BF_EASING_EASE_IN_OUT_QUAD,
+    };
+
+    enum class EventType {
+        MouseDown = BF_EVENT_MOUSE_DOWN,
+        MouseUp = BF_EVENT_MOUSE_UP,
+        MouseMove = BF_EVENT_MOUSE_MOVE,
+        MouseDrag = BF_EVENT_MOUSE_DRAG,
+        MouseEnter = BF_EVENT_MOUSE_ENTER,
+        MouseLeave = BF_EVENT_MOUSE_LEAVE,
+        Click = BF_EVENT_CLICK,
+        KeyDown = BF_EVENT_KEY_DOWN,
+        KeyUp = BF_EVENT_KEY_UP,
+        Focus = BF_EVENT_FOCUS,
+        Blur = BF_EVENT_BLUR,
+        ScrollWheel = BF_EVENT_SCROLL_WHEEL,
+    };
+
+    enum class MouseButton {
+        None = BF_MOUSE_BUTTON_NONE,
+        Left = BF_MOUSE_BUTTON_LEFT,
+        Middle = BF_MOUSE_BUTTON_MIDDLE,
+        Right = BF_MOUSE_BUTTON_RIGHT,
+    };
+
+    using Modifiers = BFModifiers;
+
+    struct MousePayload {
+        simd_float2 position;
+        MouseButton button;
+        Modifiers modifiers;
+    };
+
+    struct KeyboardPayload {
+        int keyCode;
+        Modifiers modifiers;
+    };
+
+    struct ScrollPayload {
+        simd_float2 position;
+        float dx;
+        float dy;
+        Modifiers modifiers;
+    };
+
+    struct FocusPayload {};
+
+    struct Event {
+        EventType type;
+        std::variant<MousePayload, KeyboardPayload, ScrollPayload, FocusPayload> payload;
+        bool propagationStopped{false};
+
+        void stopPropagation() { propagationStopped = true; }
+
+        template <EventType E>
+        const auto& get() const {
+            if constexpr (E == EventType::KeyDown || E == EventType::KeyUp) {
+                return std::get<KeyboardPayload>(payload);
+            } else if constexpr (E == EventType::ScrollWheel) {
+                return std::get<ScrollPayload>(payload);
+            } else if constexpr (E == EventType::Focus || E == EventType::Blur) {
+                return std::get<FocusPayload>(payload);
+            } else {
+                return std::get<MousePayload>(payload);
+            }
+        }
     };
 }

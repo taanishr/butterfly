@@ -8,6 +8,14 @@ namespace butterfly {
 
             reinterpret_cast<void (*)()>(args)();
             runtime.publish();
-        }, reinterpret_cast<void*>(draw));
+
+            while (true) {
+                const auto received = bf_wait_events(connection);
+                for (size_t i = 0; i < received.count; ++i) {
+                    runtime.dispatch(received.events[i]);
+                }
+                runtime.publish();
+            }
+        },reinterpret_cast<void*>(draw));
     }
 }

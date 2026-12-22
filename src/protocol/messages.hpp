@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/events.hpp"
 #include "common/size.hpp"
 #include "protocol.hpp"
 #include <cstdint>
@@ -72,7 +73,13 @@ namespace messages {
         Failure reason;
     };
 
+    struct Event {
+        gui::EventType type;
+        std::vector<Known> candidates;
+        gui::EventPayload payload;
+    };
+
     using Write = std::variant<Create, SetProperty, Unset, Append, Insert, Remove>;
     using Ack = std::variant<Created, Value, Applied, Failed>;
-    using Message = std::variant<Write, Read, EOS, Ack>;
+    using Message = std::variant<Write, Read, EOS, Ack, Event>;
 }

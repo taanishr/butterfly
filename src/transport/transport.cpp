@@ -58,18 +58,14 @@ namespace transport {
                 shared.outgoing->append(std::move(frame));
             },
             [&](Socket& socket) {
-                socket.outgoing.insert(socket.outgoing.end(), frame.payload.begin(), frame.payload.end());
-
                 size_t sent = 0;
-                while (sent < socket.outgoing.size()) {
-                    const ssize_t result = send(socket.fd, socket.outgoing.data() + sent, socket.outgoing.size() - sent, MSG_DONTWAIT);
+                while (sent < frame.payload.size()) {
+                    const ssize_t result = send(socket.fd, frame.payload.data() + sent, frame.payload.size() - sent, 0);
                     if (result <= 0) {
                         break;
                     }
                     sent += static_cast<size_t>(result);
                 }
-
-                socket.outgoing.erase(socket.outgoing.begin(), socket.outgoing.begin() + sent);
             },
         }, cm.conns.at(connId));
     }

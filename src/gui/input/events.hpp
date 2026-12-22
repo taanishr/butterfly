@@ -7,6 +7,7 @@
 
 #pragma once
 #include <variant>
+#include "common/events.hpp"
 #include "gui/rendering/metal_imports.hpp"
 #include "gui/layout/layout.hpp"
 
@@ -38,21 +39,6 @@
 
 namespace gui {
 
-enum class EventType {
-    MouseDown,
-    MouseUp,
-    MouseMove,
-    MouseDrag,
-    MouseEnter,
-    MouseLeave,
-    Click,
-    KeyDown,
-    KeyUp,
-    Focus,
-    Blur,
-    ScrollWheel
-};
-
 // struct Event {
 //     EventType type;
     
@@ -71,42 +57,6 @@ enum class EventType {
     
 //     void stopPropagation() { propagationStopped = true; }
 // };
-
-enum class MouseButton {
-    None,
-    Left,
-    Middle,
-    Right
-};
-
-struct Modifiers {
-    bool shift = false;
-    bool ctrl = false;
-    bool alt = false;
-    bool meta = false;
-};
-
-struct MousePayload {
-    simd_float2 position;
-    MouseButton button;
-    Modifiers modifiers;
-};
-
-struct KeyboardPayload {
-    int keyCode;
-    Modifiers modifiers;
-};
-
-struct ScrollPayload {
-    simd_float2 position;
-    float dx;
-    float dy;
-    Modifiers modifiers;
-};
-
-struct FocusPayload {};
-
-using EventPayload = std::variant<MousePayload, KeyboardPayload, ScrollPayload, FocusPayload>;
 
 template<EventType E> struct event_payload;
 template<> struct event_payload<EventType::MouseDown> { using type = MousePayload; };
