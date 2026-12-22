@@ -7,6 +7,7 @@
 - A GUI-side message thread arbitrates for the GUI. While frozen it answers reads from a pinned snapshot. On Stop it hands the turn's writes to `update` as one batch (a vector plus an atomic ready signal), waits for `update` to apply them, then sends the acks.
 - Reads are answered from a snapshot that `update` publishes through an atomic `shared_ptr`. The message thread loads it once per frozen period.
 - Node ids are the only id, and the GUI assigns them. The runtime's binding layer gives out temporary local ids on create, and operations name nodes as `Known` (node id) or `Unknown` (local id). User code never sees local ids.
+- The root is always node 0. The GUI creates it at startup, and runtimes append to it.
 - Each language binds to a C ABI over this library. Value conversion (for example parsing `"50%"`) belongs to each binding. The ABI takes typed values only.
 
 ## Plan
@@ -48,8 +49,19 @@
     - Create, Append, Insert, Remove and Unset.
     - One setter for all properties, `void set_property(NodeId node, PropertyId property, const Operand* operands, size_t count)`.
     - The C ABI implementation converts between C and C++ representations in both directions.
-    - A lookup from property name to number and value type.
     - The known/unknown layer: create returns a local id, generated however the binding likes, which the create's ack replaces with the node id.
-12. **Rebuild NodeBuilder on the C ABI.** NodeBuilder stays as the user-facing interface for a shared (C++) runtime, but its methods call the C ABI instead of changing nodes directly. The C ABI is not for user code; `index` and the layout test scenes keep using NodeBuilder.
-13. **Connection setup.** A header plus dynamically linked setup code that picks the thread or IPC transport.
-14. **Events to the runtime.** Handlers move from the nodes to a runtime-side table keyed by node id. The GUI sends each event with its candidate ids and keeps default scrolling.
+12. **Library and connection setup.**
+    - Build the GUI, protocol, transport and C ABI as the `butterfly` shared library. Move GUI startup into `runGui(ConnectionManager&, ConnectionID)` in `src/gui/startup.cpp`. Both launch paths use it to start the message thread once the render tree exists. Remove the renderer's call to `index()`.
+    - Expose two startup functions in `include/butterfly.h`.
+      - **Shared process.** `bf_run_shared(entry, userdata)` uses `setup_shared()` to connect two threads via `Log`. It calls `runGui` on the main thread and invokes `entry(runtime, userdata)` on the runtime thread. It returns when the GUI exits.
+      - **IPC.** `bf_launch_gui()` creates a `socketpair()`, launches `butterfly-gui` with `posix_spawn()` and returns a `BFRuntime*` to the caller. Each process registers its own endpoint with `setup_ipc()`.
+    - Only the helper expects a fixed socket descriptor. If either endpoint is fd 3, keep it in the parent. In the child's spawn actions, close the parent endpoint, map the other endpoint to fd 3 with `posix_spawn_file_actions_adddup2`, then close its original descriptor. After spawning, the parent closes its copy of the child endpoint.
+    - Build `butterfly-gui` from `src/gui/main.cpp` and link it privately to `butterfly`. Its `main()` just calls `bf_gui_main(3)`. Export that symbol from the library and declare it only in `src/gui/startup.hpp`.
+    - Ship `butterfly-gui` and `default.metallib` beside `libbutterfly.dylib`. Resolve both paths relative to the loaded library.
+13. **C++ binding and example.**
+    - Build NodeBuilder and the C++ runtime together in `bindings/cpp/` as the `butterfly_cpp` static library. Link it to `butterfly` and access the GUI exclusively through `butterfly.h`.
+    - Link `example` to `butterfly_cpp`. Its `main()` calls `butterfly::run(index)` from `<butterfly.hpp>`. The binding passes its runtime loop to `bf_run_shared` and uses `index` as the draw callback. Keep `index` and the layout test scenes on NodeBuilder.
+14. **Runtime loop and events.**
+    - Each iteration calls the draw callback, runs event handlers and publishes the accumulated writes in order.
+    - Move handlers from GUI nodes to a runtime-side table keyed by node id. The GUI sends each event with its candidate node ids and handles default scrolling.
+15. **Inspector.** Move the inspector onto a small internal runtime inside `butterfly`, so every language gets it. It runs on the GUI side with debug-level access: it passes `messages::Write`s straight to `interpret()` and reads the `RenderTree` directly, with no transport.

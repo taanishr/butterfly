@@ -13,7 +13,7 @@
 #include "gui/context/context_manager.hpp"
 #include "gui/rendering/renderer.hpp"
 #include "gui/rendering/renderer_constants.hpp"
-#include "index.hpp"
+#include "gui/server/message_thread.hpp"
 #include <CoreFoundation/CFCGTypes.h>
 #include <memory>
 #include <objc/message.h>
@@ -138,10 +138,6 @@ MTKViewDelegate::MTKViewDelegate(MTL::Device* device, MTK::View* view):
     resizeThread = std::thread(&MTKViewDelegate::resizeWatcher, this);
 }
 
-void MTKViewDelegate::registerInspector(Inspector::Inspector& inspector) {
-    renderer->registerInspector(inspector);
-}
-
 void MTKViewDelegate::resizeWatcher() {
     while (true) {
         std::unique_lock<std::mutex> lock(m);
@@ -177,7 +173,9 @@ void MTKViewDelegate::drawInMTKView(MTK::View* view)
 }
 
 
-AppDelegate::AppDelegate()
+AppDelegate::AppDelegate(transport::ConnectionManager& connections, transport::ConnectionID connection):
+    connections{connections},
+    connection{connection}
 {
 }
 
@@ -208,9 +206,6 @@ void AppDelegate::setFocused(uint64_t nodeId) {
         Event blur;
         blur.type = EventType::Blur;
         blur.payload = FocusPayload{};
-        if (inspector) {
-            inspector->observe(blur);
-        }
         nodes.at(*oldFocused)->dispatch(blur);
     }
 
@@ -218,9 +213,6 @@ void AppDelegate::setFocused(uint64_t nodeId) {
         Event focus;
         focus.type = EventType::Focus;
         focus.payload = FocusPayload{};
-        if (inspector) {
-            inspector->observe(focus);
-        }
         nodes.at(nodeId)->dispatch(focus);
     }
 }
@@ -269,10 +261,8 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
 
     viewDelegate = std::make_unique<MTKViewDelegate>(device,view);
 
-    if constexpr (GUI_INSPECTOR_ENABLED) {
-        inspector.emplace();
-        viewDelegate->registerInspector(*inspector);
-    }
+    auto& tree = viewDelegate->renderer->rootTree;
+    std::thread{messageThread, std::ref(connections), connection, std::ref(tree.writeChannel), std::ref(tree.snapshotChannel)}.detach();
 
     view->setDelegate(viewDelegate.get());
     
@@ -289,10 +279,6 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             .modifiers = modifiers
         };
 
-        if (this->inspector) {
-            this->inspector->observe(e);
-        }
-
         auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
         if (this->focused && nodes.contains(*this->focused)) {
             nodes.at(*this->focused)->dispatch(e);
@@ -306,10 +292,6 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             .keyCode = keyCode,
             .modifiers = modifiers
         };
-
-        if (this->inspector) {
-            this->inspector->observe(e);
-        }
 
         auto& nodes = this->viewDelegate->renderer->rootTree.nodesById;
         if (this->focused && nodes.contains(*this->focused)) {
@@ -332,10 +314,6 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             .button = button,
             .modifiers = modifiers
         };
-
-        if (this->inspector) {
-            this->inspector->observe(e);
-        }
         
         this->mouseDownTarget = htnode->id;
         this->setFocused(htnode->id);
@@ -360,19 +338,12 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
         e.type = EventType::MouseUp;
         e.payload = payload;
 
-        if (this->inspector) {
-            this->inspector->observe(e);
-        }
-
         htnode->dispatch(e);
 
         if (this->mouseDownTarget == htnode->id) {
             Event click;
             click.type = EventType::Click;
             click.payload = payload;
-            if (this->inspector) {
-                this->inspector->observe(click);
-            }
             htnode->dispatch(click);
         }
 
@@ -417,9 +388,6 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             Event move;
             move.type = EventType::MouseMove;
             move.payload = payload;
-            if (this->inspector) {
-                this->inspector->observe(move);
-            }
             htnode->dispatch(move);
         }
     };
@@ -440,10 +408,6 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             .button = button,
             .modifiers = modifiers
         };
-
-        if (this->inspector) {
-            this->inspector->observe(e);
-        }
 
         nodes.at(*this->mouseDownTarget)->dispatch(e);
     };
@@ -468,10 +432,6 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
             .dy = dy,
             .modifiers = modifiers
         };
-
-        if (this->inspector) {
-            this->inspector->observe(e);
-        }
 
         if (auto* dirtyScrollNode = scrollNode->dispatch(e)) {
             currTree.markDirty(dirtyScrollNode,

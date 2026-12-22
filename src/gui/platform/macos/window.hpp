@@ -10,10 +10,10 @@
 #include <functional>
 #include "gui/rendering/metal_imports.hpp"
 #include "gui/rendering/renderer.hpp"
-#include "gui/debug/inspector.hpp"
 #include <ApplicationServices/ApplicationServices.h>
 #include <objc/runtime.h>
 #include "gui/input/events.hpp"
+#include "transport/transport.hpp"
 #include <mutex>
 #include <condition_variable>
 #include <optional>
@@ -36,7 +36,6 @@ public:
     ~MTKViewDelegate();
 
     void resizeWatcher();
-    void registerInspector(Inspector::Inspector& inspector);
 
     void drawInMTKView(MTK::View* view) override;
     void drawableSizeWillChange(MTK::View* view, CGSize frameSize) override;
@@ -50,7 +49,7 @@ public:
 
 class AppDelegate : public NS::ApplicationDelegate {
 public:
-    AppDelegate();
+    AppDelegate(transport::ConnectionManager& connections, transport::ConnectionID connection);
     ~AppDelegate();
     
     void applicationWillFinishLaunching(NS::Notification* notification) override;
@@ -59,12 +58,13 @@ public:
     void setFocused(uint64_t nodeId);
     tree::TreeNode* hitTest(float x, float y, simd_float2& testPoint);
 
+    transport::ConnectionManager& connections;
+    transport::ConnectionID connection;
     NS::Window* window;
     MTK::View* view;
     MTL::Device* device;
     std::optional<uint64_t> focused;
     std::optional<uint64_t> hovered;
     std::optional<uint64_t> mouseDownTarget;
-    std::optional<Inspector::Inspector> inspector;
     std::unique_ptr<MTKViewDelegate> viewDelegate;
 };

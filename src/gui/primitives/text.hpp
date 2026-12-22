@@ -174,7 +174,6 @@ namespace elements {
         }
         
         void buildPipeline(MTL::RenderPipelineState*& pipeline) {
-            MTL::Library* defaultLibrary = ctx.device->newDefaultLibrary();
             MTL::RenderPipelineDescriptor* renderPipelineDescriptor = MTL::RenderPipelineDescriptor::alloc()->init();
         
             // set up vertex descriptor
@@ -202,7 +201,7 @@ namespace elements {
         
         
             // set up vertex function
-            MTL::Function* vertexFunction = defaultLibrary->newFunction(NS::String::string("vertex_text", NS::UTF8StringEncoding));
+            MTL::Function* vertexFunction = ctx.shaderLibrary->newFunction(NS::String::string("vertex_text", NS::UTF8StringEncoding));
             renderPipelineDescriptor->setVertexFunction(vertexFunction);
         
             renderPipelineDescriptor->colorAttachments()->object(0)->setPixelFormat(ctx.view->colorPixelFormat());
@@ -218,7 +217,7 @@ namespace elements {
         
         
             // set up fragment function
-            MTL::Function* fragmentFunction = defaultLibrary->newFunction(NS::String::string("fragment_text", NS::UTF8StringEncoding));
+            MTL::Function* fragmentFunction = ctx.shaderLibrary->newFunction(NS::String::string("fragment_text", NS::UTF8StringEncoding));
             renderPipelineDescriptor->setFragmentFunction(fragmentFunction);
         
         
@@ -229,7 +228,6 @@ namespace elements {
                 std::println("error in pipeline creation: {}", error->localizedDescription()->utf8String());
         
         
-            defaultLibrary->release();
             renderPipelineDescriptor->release();
             vertexDescriptor->release();
             vertexFunction->release();

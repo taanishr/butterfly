@@ -67,6 +67,7 @@ namespace transport {
 
     enum class ConnectionFailure {
         ManagerFull,
+        Closed,
     };
 
     // unified manager for threads/fds
@@ -92,7 +93,7 @@ namespace transport {
     /*
         change ret type, but return all available frames you see
     */
-    std::deque<Frame> drain(ConnectionManager& cm, ConnectionID connId);
+    std::expected<std::deque<Frame>, ConnectionFailure> drain(ConnectionManager& cm, ConnectionID connId);
 
     void wait(ConnectionManager& cm, ConnectionID connId);
 }

@@ -1,4 +1,5 @@
 #include "index.hpp"
+#include <butterfly.hpp>
 #include "gui/platform/macos/appkit_extensions.hpp"
 #include "gui/input/events.hpp"
 #include "gui/text/fonts.hpp"

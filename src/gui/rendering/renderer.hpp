@@ -20,10 +20,6 @@
 #include "gui/platform/macos/appkit_extensions.hpp"
 #include "gui/layout/sizing.hpp"
 
-namespace Inspector {
-    struct Inspector;
-}
-
 class Renderer {
 public:
     Renderer(MTL::Device* device, MTK::View* view);
@@ -31,7 +27,6 @@ public:
     MTL::DepthStencilState* getDefaultDepthStencilState();
     void updateConstants();
     void makeResources();
-    void registerInspector(Inspector::Inspector& inspector);
     void draw();
     FrameInfo getFramePixelSize();
     FrameInfo getFrameInfo();

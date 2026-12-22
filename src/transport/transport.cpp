@@ -86,16 +86,19 @@ namespace transport {
         }, cm.conns.at(connId));
     }
 
-    std::deque<Frame> drain(ConnectionManager& cm, ConnectionID connId) {
+    std::expected<std::deque<Frame>, ConnectionFailure> drain(ConnectionManager& cm, ConnectionID connId) {
         return std::visit(Overloaded{
-            [](Shared& shared) {
+            [](Shared& shared) -> std::expected<std::deque<Frame>, ConnectionFailure> {
                 return shared.incoming->drain();
             },
-            [](Socket& socket) {
+            [](Socket& socket) -> std::expected<std::deque<Frame>, ConnectionFailure> {
                 std::array<std::byte, 4096> buffer;
                 while (true) {
                     const ssize_t result = recv(socket.fd, buffer.data(), buffer.size(), MSG_DONTWAIT);
-                    if (result <= 0) {
+                    if (result == 0) {
+                        return std::unexpected{ConnectionFailure::Closed};
+                    }
+                    if (result < 0) {
                         break;
                     }
                     socket.pending.insert(socket.pending.end(), buffer.begin(), buffer.begin() + result);

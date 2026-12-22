@@ -11,11 +11,13 @@
 namespace gui {
     struct UIContext {
         UIContext(MTL::Device* device, MTK::View* view);
+        ~UIContext();
 
         void updateView();
 
         MTL::Device* device;
         MTK::View* view;
+        MTL::Library* shaderLibrary;
         DrawableBufferAllocator allocator;
         layout::LayoutEngine layoutEngine;
         GlyphCache glyphCache;

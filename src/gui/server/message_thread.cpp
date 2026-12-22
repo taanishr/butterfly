@@ -21,7 +21,11 @@ void messageThread(
         while (reading) {
             while (frames.empty()) {
                 transport::wait(connections, connection);
-                frames.append_range(transport::drain(connections, connection));
+                const auto drained = transport::drain(connections, connection);
+                if (!drained) {
+                    _exit(0);
+                }
+                frames.append_range(*drained);
             }
 
             const auto [id, message] = messages::unframe(frames.front());
@@ -46,7 +50,11 @@ void messageThread(
         while (true) {
             while (frames.empty()) {
                 transport::wait(connections, connection);
-                frames.append_range(transport::drain(connections, connection));
+                const auto drained = transport::drain(connections, connection);
+                if (!drained) {
+                    _exit(0);
+                }
+                frames.append_range(*drained);
             }
 
             const auto [id, message] = messages::unframe(frames.front());

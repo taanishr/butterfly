@@ -296,6 +296,9 @@ typedef struct BFRuntime BFRuntime;
 extern "C" {
 #endif
 
+void bf_run_shared(void (*entry)(BFRuntime* runtime, void* args), void* args);
+BFRuntime* bf_launch_gui(void);
+
 BFNodeId bf_create(BFRuntime* runtime, BFElementKind kind);
 void bf_set_property(BFRuntime* runtime, BFNodeId node, BFPropertyId property, const BFOperand* operands, size_t count);
 void bf_unset(BFRuntime* runtime, BFNodeId node, BFPropertyId property);
@@ -305,7 +308,7 @@ void bf_remove(BFRuntime* runtime, BFNodeId node);
 // return's ptrs are valid until next bf_publish_writes
 BFCreatedIds bf_publish_writes(BFRuntime* runtime);
 // return's ptrs are valid until next bf_read
-BFValue bf_read(BFRuntime* runtime, BFNodeId node, BFPropertyId property);
+BFValue bf_read(BFRuntime* runtime, uint64_t nodeId, BFPropertyId property);
 
 #ifdef __cplusplus
 }

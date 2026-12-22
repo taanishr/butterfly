@@ -1,6 +1,14 @@
 #include "butterfly.h"
 #include "common/overloaded.hpp"
+#include "gui/startup.hpp"
 #include "protocol/framing.hpp"
+#include <crt_externs.h>
+#include <dlfcn.h>
+#include <filesystem>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <thread>
+#include <unistd.h>
 #include "protocol/messages.hpp"
 
 namespace {
@@ -77,6 +85,50 @@ struct BFRuntime {
     uint32_t nextFrameId{0};
 };
 
+void bf_run_shared(void (*entry)(BFRuntime* runtime, void* args), void* args) {
+    transport::ConnectionManager connections;
+    const auto [guiConnection, runtimeConnection] = *connections.setup_shared();
+    BFRuntime runtime{connections, runtimeConnection};
+
+    std::thread{entry, &runtime, args}.detach();
+    runGui(connections, guiConnection);
+}
+
+BFRuntime* bf_launch_gui(void) {
+    int fds[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) {
+        return nullptr;
+    }
+    if (fds[1] == 3) {
+        std::swap(fds[0], fds[1]);
+    }
+    const auto [runtimeFd, guiFd] = fds;
+
+    Dl_info library;
+    dladdr(reinterpret_cast<const void*>(&bf_launch_gui), &library);
+    std::string path = std::filesystem::path{library.dli_fname}.parent_path() / "butterfly-gui";
+    char* argv[] = {path.data(), nullptr};
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addclose(&actions, runtimeFd);
+    posix_spawn_file_actions_adddup2(&actions, guiFd, 3);
+    posix_spawn_file_actions_addclose(&actions, guiFd);
+
+    pid_t pid;
+    const int result = posix_spawn(&pid, path.c_str(), &actions, nullptr, argv, *_NSGetEnviron());
+    posix_spawn_file_actions_destroy(&actions);
+    close(guiFd);
+
+    if (result != 0) {
+        close(runtimeFd);
+        return nullptr;
+    }
+
+    auto* connections = new transport::ConnectionManager;
+    return new BFRuntime{*connections, *connections->setup_ipc(runtimeFd)};
+}
+
 BFNodeId bf_create(BFRuntime* runtime, BFElementKind kind) {
     const messages::Unknown local{runtime->nextLocalId++};
     runtime->pendingWrites.push_back(messages::Create{static_cast<ElementKind>(kind), local});
@@ -122,7 +174,13 @@ BFCreatedIds bf_publish_writes(BFRuntime* runtime) {
     while (acked < runtime->pendingWrites.size()) {
         transport::wait(runtime->connections, runtime->connection);
 
-        for (const auto& frame : transport::drain(runtime->connections, runtime->connection)) {
+        const auto drained = transport::drain(runtime->connections, runtime->connection);
+        if (!drained) {
+            _exit(0);
+        }
+        const auto& frames = *drained;
+
+        for (const auto& frame : frames) {
             const auto [id, message] = messages::unframe(frame);
             const auto& ack = std::get<messages::Ack>(*message);
 
@@ -137,17 +195,21 @@ BFCreatedIds bf_publish_writes(BFRuntime* runtime) {
     return {runtime->createdIds.data(), runtime->createdIds.size()};
 }
 
-BFValue bf_read(BFRuntime* runtime, BFNodeId node, BFPropertyId property) {
+BFValue bf_read(BFRuntime* runtime, uint64_t nodeId, BFPropertyId property) {
     runtime->readValue.clear();
     runtime->readOperands.clear();
 
-    const messages::Read read{toCpp(node), static_cast<Property>(property)};
+    const messages::Read read{messages::Known{nodeId}, static_cast<Property>(property)};
     transport::append(runtime->connections, runtime->connection, messages::frame(runtime->nextFrameId++, read));
 
     std::deque<transport::Frame> frames;
     while (frames.empty()) {
         transport::wait(runtime->connections, runtime->connection);
-        frames = transport::drain(runtime->connections, runtime->connection);
+        const auto drained = transport::drain(runtime->connections, runtime->connection);
+        if (!drained) {
+            _exit(0);
+        }
+        frames = *drained;
     }
 
     const auto [id, message] = messages::unframe(frames.front());

@@ -44,7 +44,6 @@ set(GUI_SOURCES
     abi/butterfly.cpp
     gui/context/context_manager.cpp
     gui/context/ui_context.cpp
-    gui/debug/inspector.cpp
     gui/debug/instrumentation.cpp
     gui/debug/printers.cpp
     gui/layout/block.cpp
@@ -55,7 +54,6 @@ set(GUI_SOURCES
     gui/layout/margin_resolution.cpp
     gui/layout/resolver.cpp
     gui/layout/sizing.cpp
-    gui/main.cpp
     gui/platform/macos/mtk_texture_loader.cpp
     gui/platform/macos/swift_object.cpp
     gui/platform/macos/window.cpp
@@ -70,6 +68,7 @@ set(GUI_SOURCES
     gui/server/interpreter.cpp
     gui/server/message_thread.cpp
     gui/server/properties.cpp
+    gui/startup.cpp
     gui/text/bidi.cpp
     gui/text/glyph_cache.cpp
     gui/text/glyphs.cpp
@@ -82,9 +81,6 @@ set(GUI_SOURCES
     protocol/framing.cpp
     protocol/serialization.cpp
     transport/transport.cpp
-    "${PROJECT_SOURCE_DIR}/bindings/cpp/node_builder.cpp"
-    "${PROJECT_SOURCE_DIR}/examples/index.cpp"
-    "${PROJECT_SOURCE_DIR}/examples/layout_test_scenes.cpp"
 )
 
 set(METAL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/gui/rendering/shaders")
@@ -123,16 +119,26 @@ add_custom_command(
 )
 add_custom_target(gui_metallib DEPENDS "${GUI_METALLIB}")
 
-add_executable(gui ${GUI_SOURCES})
-add_dependencies(gui gui_apple_extensions gui_metallib)
+add_library(butterfly SHARED ${GUI_SOURCES})
+add_dependencies(butterfly gui_apple_extensions gui_metallib)
+set_target_properties(butterfly PROPERTIES
+    CXX_EXTENSIONS NO
+    LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
+)
 
-target_compile_features(gui PRIVATE cxx_std_26)
-set_target_properties(gui PROPERTIES
+add_executable(butterfly-gui gui/main.cpp)
+target_compile_features(butterfly-gui PRIVATE cxx_std_26)
+target_include_directories(butterfly-gui PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(butterfly-gui PRIVATE butterfly)
+set_target_properties(butterfly-gui PROPERTIES
     CXX_EXTENSIONS NO
     RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
 )
 
-target_compile_definitions(gui PRIVATE
+# NodeBuilder still includes GUI headers until it moves to the C ABI.
+add_library(gui_config INTERFACE)
+target_compile_features(gui_config INTERFACE cxx_std_26)
+target_compile_definitions(gui_config INTERFACE
     GUI_ENABLE_INSPECTOR=$<BOOL:${GUI_ENABLE_INSPECTOR}>
     GUI_ENABLE_INSTRUMENTATION=$<BOOL:${GUI_ENABLE_INSTRUMENTATION}>
     GUI_FRAME_WIDTH=${GUI_FRAME_WIDTH}
@@ -140,27 +146,25 @@ target_compile_definitions(gui PRIVATE
     _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE
 )
 
-target_compile_options(gui PRIVATE -fno-objc-arc)
+target_compile_options(gui_config INTERFACE -fno-objc-arc)
 
 if(GUI_PROFILE)
-    target_compile_options(gui PRIVATE -fno-omit-frame-pointer)
+    target_compile_options(gui_config INTERFACE -fno-omit-frame-pointer)
 endif()
 
 if(GUI_ASAN)
-    target_compile_options(gui PRIVATE -fsanitize=address -fno-omit-frame-pointer)
-    target_link_options(gui PRIVATE -fsanitize=address)
+    target_compile_options(gui_config INTERFACE -fsanitize=address -fno-omit-frame-pointer)
+    target_link_options(gui_config INTERFACE -fsanitize=address)
 endif()
 
-target_include_directories(gui PRIVATE
+target_include_directories(gui_config INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${PROJECT_SOURCE_DIR}/include"
-    "${PROJECT_SOURCE_DIR}/bindings/cpp"
-    "${PROJECT_SOURCE_DIR}/examples"
     "${METAL_CPP_ROOT}"
     "${METAL_CPP_EXTENSIONS_ROOT}"
 )
 
-target_link_libraries(gui PRIVATE
+target_link_libraries(gui_config INTERFACE
     PkgConfig::SheenBidi
     Freetype::Freetype
     PkgConfig::HarfBuzz
@@ -168,6 +172,12 @@ target_link_libraries(gui PRIVATE
     PNG::PNG
     BZip2::BZip2
     ZLIB::ZLIB
+)
+
+target_include_directories(butterfly PUBLIC "${PROJECT_SOURCE_DIR}/include")
+
+target_link_libraries(butterfly PRIVATE
+    gui_config
     "${APPKIT_EXTENSIONS_LIBRARY}"
     "${MTK_EXTENSIONS_LIBRARY}"
     "${METAL_FRAMEWORK}"
@@ -185,19 +195,12 @@ target_link_libraries(gui PRIVATE
     swiftAppKit
 )
 
-target_link_directories(gui PRIVATE
+target_link_directories(butterfly PRIVATE
     /usr/lib/swift
     /opt/homebrew/opt/llvm/lib/c++
 )
 
-target_link_options(gui PRIVATE
+target_link_options(butterfly PRIVATE
     "LINKER:-rpath,/usr/lib/swift"
     "LINKER:-rpath,/opt/homebrew/opt/llvm/lib/c++"
-)
-
-add_custom_target(run
-    COMMAND "$<TARGET_FILE:gui>"
-    DEPENDS gui
-    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
-    USES_TERMINAL
 )

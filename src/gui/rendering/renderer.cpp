@@ -12,8 +12,6 @@
 #include "gui/tree/tree_manager.hpp"
 #include "gui/layout/layout.hpp"
 #include <simd/vector_types.h>
-#include "index.hpp"
-#include "gui/debug/inspector.hpp"
 #include "gui/debug/instrumentation.hpp"
 
 
@@ -64,16 +62,6 @@ void Renderer::makeResources()
     FT_Init_FreeType(&(this->ft));
 
     tree::TreeStack::pushTree(&rootTree);
-
-    index();
-}
-
-void Renderer::registerInspector(Inspector::Inspector& inspector)
-{
-    if constexpr (GUI_INSPECTOR_ENABLED) {
-        tree::TreeStack::pushTree(&rootTree);
-        inspector.visualizer();
-    }
 }
 
 void Renderer::draw() {
