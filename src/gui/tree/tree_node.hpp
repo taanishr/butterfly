@@ -277,7 +277,6 @@ namespace tree {
     void collectInFlowMembers(TreeNode* node, PaintLayer layer, std::vector<StackingMember>& members, std::vector<TreeNode*>& deferred);
     void collectStackingMembers(TreeNode* node, PaintLayer layer, std::vector<StackingMember>& members);
     void createStackingContexts(TreeNode* node, std::vector<TreeNode*>& order);
-    std::optional<std::string> getText(TreeNode* node);
     std::optional<style::WhiteSpace> getWhiteSpace(TreeNode* node);
 
     using layout::InlineFlowKind;

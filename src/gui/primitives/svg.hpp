@@ -53,8 +53,6 @@ namespace elements {
         std::any request(std::any payload) {
             return std::any{};
         }
-
-        std::string path;
     };
 
     struct SVGStyleUniforms {
@@ -335,8 +333,8 @@ namespace elements {
         }
 
         Atomized atomize(Fragment<S>& fragment, Constraints&, SharedDescriptor& shared, SVGDescriptor& desc) {
-            if (!desc.path.empty()) {
-                loadDocument(fragment, desc.path);
+            if (shared.source && !shared.source->empty()) {
+                loadDocument(fragment, *shared.source);
             }
 
             std::vector<Atom> atoms;

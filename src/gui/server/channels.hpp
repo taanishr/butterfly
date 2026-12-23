@@ -38,8 +38,6 @@ namespace tree {
         simd_float3x3 transform;
         simd_float2 scrollOffset;
         std::optional<int64_t> zIndex;
-        std::optional<std::string> text;
-        std::optional<std::string> source;
         std::array<std::optional<animation::AnimationState>, animation::Animatable::Count> animations;
     };
 

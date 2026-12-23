@@ -131,7 +131,7 @@ I can tell you about every line of code in this codebase; except the CMake and b
 
 | Commands        | Description               |
 | --------------- | --------------------------|
-| `shio run`      | runs last compiled source |
+| `ship run`      | runs last compiled source |
 | `ship build`    | builds                    |
 | `ship buildrun` | builds and runs           |
 

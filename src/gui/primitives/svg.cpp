@@ -37,6 +37,5 @@ std::shared_ptr<elements::SVGAsset> elements::SVGCache::retrieve(const std::stri
     return asset;
 }
 
-elements::SVGDescriptor::SVGDescriptor():
-    path{}
+elements::SVGDescriptor::SVGDescriptor()
 {}

@@ -70,16 +70,13 @@ namespace elements {
             if (auto payloadPtr = std::any_cast<DescriptorPayload>(&payloadAny)) {
                 return std::visit(Overloaded{
                     [this](GetFull const&) -> std::any { return std::any(*this); },
-                    [this](GetField const& f) -> std::any {
-                        if (f.name == "text")     return std::any{this->text};
+                    [](GetField const&) -> std::any {
                         return std::any{};
                     }
                 }, *payloadPtr);
             }
             return std::any{};
         }
-
-        std::string text;
     };
 
     struct TextUniforms {
@@ -417,7 +414,7 @@ namespace elements {
             std::vector<Atom> atoms;
             std::vector<TextPoint> allAtomPoints;
             std::vector<int> metadata;
-            allAtomPoints.reserve(desc.text.size() * 4);
+            allAtomPoints.reserve(shared.text->size() * 4);
 
             bool collapseWhitespace =
                 constraints.inheritedProperties.whiteSpace == WhiteSpace::Normal ||
@@ -427,7 +424,7 @@ namespace elements {
                 constraints.inheritedProperties.whiteSpace == WhiteSpace::PreWrap;
 
             fragment.fragmentStorage.shapedRun = appendTextAtoms(
-                desc.text,
+                *shared.text,
                 constraints.inheritedProperties,
                 collapseWhitespace,
                 preserveLineFeeds,

@@ -52,8 +52,6 @@ namespace elements {
         std::any request(std::any payload) {
             return std::any{};
         }
-
-        std::string path;
     };
 
     struct ImageStyleUniforms {
@@ -277,8 +275,8 @@ namespace elements {
         }
 
         Atomized atomize(Fragment<S>& fragment, Constraints&, SharedDescriptor& shared, ImageDescriptor& desc) {
-            if (!desc.path.empty()) {
-                initializeAsset(fragment, desc.path);
+            if (shared.source && !shared.source->empty()) {
+                initializeAsset(fragment, *shared.source);
             }
 
             std::vector<Atom> atoms;

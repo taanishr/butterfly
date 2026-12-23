@@ -21,8 +21,6 @@
 
 
 namespace tree {
-    using elements::DescriptorPayload;
-    using elements::GetField;
     using elements::RequestTarget;
     using elements::isTextWhitespace;
     using layout::Constraints;
@@ -35,16 +33,6 @@ namespace tree {
     using style::Size;
     using style::WhiteSpace;
     using style::WordBreak;
-
-    // Element-specific requests still use the request system
-    std::optional<std::string> getText(TreeNode* node) {
-        std::any request{DescriptorPayload{GetField{.name = "text"}}};
-        auto resp = node->element->request(RequestTarget::Descriptor, request);
-        if (resp.has_value()) {
-            return std::any_cast<std::string>(resp);
-        }
-        return std::nullopt;
-    }
 
     void appendInlineFlow(TreeNode* node, std::vector<InlineFlowItem>& flow) {
         // skip unseeable participants
@@ -62,7 +50,7 @@ namespace tree {
             }
 
             if (child->getDisplay() == Display::Inline) {
-                if (getText(child.get()).has_value()) {
+                if (child->shared.text) {
                     flow.push_back({.kind = InlineFlowKind::Text, .node = child.get()});
                 }else if (child.get()->element->isReplaced()) {
                     flow.push_back({.kind = InlineFlowKind::Atomic, .node = child.get()});
@@ -99,7 +87,7 @@ namespace tree {
             return;
         }
 
-        if (auto text = getText(node)) {
+        if (const auto& text = node->shared.text) {
             std::string bidiText = *text;
             const auto whiteSpace = getWhiteSpace(node)
                 .value_or(WhiteSpace::Normal);
@@ -481,7 +469,7 @@ namespace tree {
                 break;
             }
 
-            const auto text = getText(node)->substr(fragment.textByteStart, fragment.textByteLength);
+            const auto text = node->shared.text->substr(fragment.textByteStart, fragment.textByteLength);
             if (!std::ranges::all_of(text, isTextWhitespace)) {
                 break;
             }
@@ -517,7 +505,7 @@ namespace tree {
                 break;
             }
 
-            const auto text = getText(node)->substr(fragment.textByteStart, fragment.textByteLength);
+            const auto text = node->shared.text->substr(fragment.textByteStart, fragment.textByteLength);
             if (std::ranges::all_of(text, isTextWhitespace)) {
                 currentLineBox.width -= fragment.width;
                 fragment.width = 0.0f;
@@ -922,7 +910,6 @@ namespace tree {
 
             size_t childFragmentStart = fragments.size();
 
-            auto textResp = getText(child);
             auto margins = child->preLayout->resolvedMargins;
             auto& atoms = child->atomized->atoms;
             
@@ -973,7 +960,7 @@ namespace tree {
                     appendTextLineFragments(
                         flow,
                         child->id,
-                        *textResp,
+                        *child->shared.text,
                         *getShapedRun(child),
                         atoms,
                         fontMetrics,

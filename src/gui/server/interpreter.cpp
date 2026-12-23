@@ -24,16 +24,19 @@ namespace tree {
             case ElementKind::Text: {
                 auto node = std::make_unique<TreeNode>(ctx, elements::Text{ctx}, getTextProcessor(ctx));
                 node->shared.display = Display::Inline;
+                node->shared.text = "";
                 return node;
             }
             case ElementKind::Image: {
                 auto node = std::make_unique<TreeNode>(ctx, elements::Image{ctx}, getImageProcessor(ctx));
                 node->shared.display = Display::Inline;
+                node->shared.source = "";
                 return node;
             }
             case ElementKind::Svg: {
                 auto node = std::make_unique<TreeNode>(ctx, elements::SVG{ctx}, getSVGProcessor(ctx));
                 node->shared.display = Display::Inline;
+                node->shared.source = "";
                 return node;
             }
         }
@@ -107,7 +110,7 @@ namespace tree {
                 },
                 [&](const messages::SetProperty& op) -> WriteResult {
                     auto* node = findNode(tree, createdIds, op.node);
-                    if (op.property == Property::Text && !getText(node)) {
+                    if (op.property == Property::Text && !node->shared.text) {
                         return Failure::NotText;
                     }
 
@@ -116,7 +119,7 @@ namespace tree {
                 },
                 [&](const messages::Unset& op) -> WriteResult {
                     auto* node = findNode(tree, createdIds, op.node);
-                    if (op.property == Property::Text && !getText(node)) {
+                    if (op.property == Property::Text && !node->shared.text) {
                         return Failure::NotText;
                     }
 

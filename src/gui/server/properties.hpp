@@ -508,18 +508,15 @@ namespace tree {
 
     template <>
     inline void apply<Property::Text>(RenderTree& tree, TreeNode& node, std::string text) {
-        using E = elements::Text<elements::TextStorage>;
-        using P = elements::TextProcessor<elements::TextStorage, elements::TextUniforms>;
-        using ElemT = Element<E, P, E::StorageType, E::DescriptorType, E::UniformsType>;
-
-        auto* elem = static_cast<ElemT*>(node.element.get());
-        elem->element.getDescriptor().text = std::move(text);
+        node.shared.text = std::move(text);
         tree.markDirty(&node, textDirtyBits());
     }
 
     template <>
     inline void apply<Property::Source>(RenderTree& tree, TreeNode& node, std::string path) {
-        node.element->setSource(path);
+        if (node.shared.source) {
+            node.shared.source = std::move(path);
+        }
         tree.markDirty(&node, layoutDirtyBits());
     }
 

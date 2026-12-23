@@ -390,8 +390,6 @@ namespace tree {
                 .transform = node->transform,
                 .scrollOffset = node->scrollOffset,
                 .zIndex = node->zIndex,
-                .text = getText(node),
-                .source = node->element->getSource(),
                 .animations = node->animations
             });
         }
@@ -585,7 +583,7 @@ namespace tree {
         bool blockifyingParent = node->parent
             && (node->parent->getDisplay() == Display::Flex || node->parent->getDisplay() == Display::Grid);
 
-        if (blockifyingParent && !getText(node) && node->shared.display == Display::Inline) {
+        if (blockifyingParent && !node->shared.text && node->shared.display == Display::Inline) {
             node->computedDisplay = Display::Block;
         }
 
@@ -699,7 +697,7 @@ namespace tree {
             }
 
             bool whitespaceOnly = std::ranges::all_of(child->children, [](auto& runChild) {
-                auto text = getText(runChild.get());
+                const auto& text = runChild->shared.text;
                 return text && std::ranges::all_of(*text, [](char c) {
                     return elements::isTextWhitespace(c);
                 });

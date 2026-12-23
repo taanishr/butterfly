@@ -1216,14 +1216,14 @@ namespace tree {
                 break;
             }
             case Property::Text: {
-                if (node.text) {
-                    return {*node.text};
+                if (shared.text) {
+                    return {*shared.text};
                 }
                 break;
             }
             case Property::Source: {
-                if (node.source) {
-                    return {*node.source};
+                if (shared.source) {
+                    return {*shared.source};
                 }
                 break;
             }

@@ -49,6 +49,5 @@ NS::SharedPtr<MTL::Texture> elements::ImageCache::retrieveTexture(
     return rendition->second;
 }
 
-elements::ImageDescriptor::ImageDescriptor():
-    path{}
+elements::ImageDescriptor::ImageDescriptor()
 {}

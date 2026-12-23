@@ -1,6 +1,5 @@
 #include "text.hpp"
 #include "gui/layout/sizing.hpp"
 
-elements::TextDescriptor::TextDescriptor():
-    text{}
+elements::TextDescriptor::TextDescriptor()
 {}

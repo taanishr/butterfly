@@ -258,6 +258,8 @@ namespace style {
 
         Overflow overflow {Overflow::Visible};
         PointerEvents pointerEvents {PointerEvents::Auto};
+        std::optional<std::string> text{};
+        std::optional<std::string> source{};
         TextOverflow textOverflow{};
         std::optional<TextAlign> textAlign{};
         std::optional<simd_float4> color{};
