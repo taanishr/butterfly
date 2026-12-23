@@ -228,7 +228,7 @@ function Chart({ instrument }: { instrument: Instrument }) {
                 })}
                 {candles.map((candle, index) => (
                     <CandleColumn
-                        key={candle.id}
+                        key={index}
                         index={index}
                         high={y(candle.high)}
                         low={y(candle.low)}
