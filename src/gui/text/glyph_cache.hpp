@@ -11,6 +11,11 @@ struct FontMetrics {
     float spaceAdvance;
 };
 
+struct FontFace {
+    FT_Face face;
+    FontMetrics metrics;
+};
+
 struct GlyphQuery {
     uint32_t glyphId;
     uint32_t font;
@@ -35,9 +40,9 @@ struct GlyphCache {
 
     std::shared_mutex cacheMutex;
     FT_Library ft;
-    std::unordered_map<uint32_t, FT_Face> fontFaces;
+    std::unordered_map<uint32_t, FontFace> fontFaces;
     std::unordered_map<GlyphQuery, Glyph, GlyphQueryHash> cache;
 
 private:
-    FT_Face getFace(uint32_t font);
+    FontFace getFace(uint32_t font);
 };

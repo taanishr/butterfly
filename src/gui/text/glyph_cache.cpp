@@ -36,7 +36,7 @@ GlyphCache::GlyphCache()
 
 GlyphCache::~GlyphCache() {
     for (auto& pair : fontFaces)
-        FT_Done_Face(pair.second);
+        FT_Done_Face(pair.second.face);
 
     FT_Done_FreeType(this->ft);
 }
@@ -45,7 +45,7 @@ const Glyph& GlyphCache::retrieve(const GlyphQuery& glyphQuery) {
     return GlyphCache::retrieve(glyphQuery.font, glyphQuery.glyphId);
 }
                                   
-FT_Face GlyphCache::getFace(uint32_t font)
+FontFace GlyphCache::getFace(uint32_t font)
 {
     if (auto found = fontFaces.find(font); found != fontFaces.end()) {
         return found->second;
@@ -54,23 +54,32 @@ FT_Face GlyphCache::getFace(uint32_t font)
     FT_Face face = nullptr;
     FT_New_Face(ft, gui::ContextManager::getContext().fontMap.paths[font].c_str(), 0, &face);
     FT_Set_Pixel_Sizes(face, 0, BASE_PIXEL_HEIGHT);
-    fontFaces[font] = face;
-    return face;
+    FT_Load_Glyph(face, FT_Get_Char_Index(face, ' '), FT_LOAD_NO_HINTING);
+
+    const auto& metrics = face->size->metrics;
+    FontFace fontFace {
+        .face = face,
+        .metrics = {
+            .ascent = static_cast<float>(metrics.ascender),
+            .descent = static_cast<float>(-metrics.descender),
+            .lineHeight = static_cast<float>(metrics.height),
+            .spaceAdvance = static_cast<float>(face->glyph->advance.x)
+        }
+    };
+    fontFaces[font] = fontFace;
+    return fontFace;
 }
 
 FontMetrics GlyphCache::metrics(uint32_t font, float fontSize) {
     std::unique_lock<std::shared_mutex> lock(cacheMutex);
-    FT_Face face = getFace(font);
-    const auto& metrics = face->size->metrics;
+    const auto metrics = getFace(font).metrics;
     const float scale = fontSize / BASE_PIXEL_HEIGHT / FT_PIXEL_CF;
 
-    FT_Load_Glyph(face, FT_Get_Char_Index(face, ' '), FT_LOAD_NO_HINTING);
-
     return {
-        .ascent = metrics.ascender * scale,
-        .descent = -metrics.descender * scale,
-        .lineHeight = metrics.height * scale,
-        .spaceAdvance = face->glyph->advance.x * scale
+        .ascent = metrics.ascent * scale,
+        .descent = metrics.descent * scale,
+        .lineHeight = metrics.lineHeight * scale,
+        .spaceAdvance = metrics.spaceAdvance * scale
     };
 }
 
@@ -94,7 +103,7 @@ const Glyph& GlyphCache::retrieve(uint32_t font, uint32_t glyphId)
             return it->second;
         }
         
-        auto fontFace = getFace(font);
+        auto fontFace = getFace(font).face;
         FT_Load_Glyph(fontFace, glyphId, FT_LOAD_DEFAULT);
         
         if (fontFace->glyph->format == FT_GLYPH_FORMAT_OUTLINE &&

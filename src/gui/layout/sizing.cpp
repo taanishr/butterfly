@@ -51,52 +51,9 @@ auto hashSizePair(const SizePair& size, std::size_t key) -> std::size_t {
 }
 
 auto hashSizeRequest(const SizeRequest& sizeRequest, std::size_t key) -> std::size_t {
-    hash_combine(key, sizeRequest.position);
-
-    key = hashSizePair(sizeRequest.specified, key);
+    // cut down size request to only what changes per frame
     key = hashSizePair(sizeRequest.override, key);
-    key = hashSizePair(sizeRequest.minimum, key);
-    key = hashSizePair(sizeRequest.maximum, key);
     key = hashSizePair(sizeRequest.available, key);
-
-    hash_combine(key, sizeRequest.top.has_value());
-    if (sizeRequest.top.has_value()) {
-        key = hashSize(*sizeRequest.top, key);
-    }
-
-    hash_combine(key, sizeRequest.right.has_value());
-    if (sizeRequest.right.has_value()) {
-        key = hashSize(*sizeRequest.right, key);
-    }
-
-    hash_combine(key, sizeRequest.bottom.has_value());
-    if (sizeRequest.bottom.has_value()) {
-        key = hashSize(*sizeRequest.bottom, key);
-    }
-
-    hash_combine(key, sizeRequest.left.has_value());
-    if (sizeRequest.left.has_value()) {
-        key = hashSize(*sizeRequest.left, key);
-    }
-
-    key = hashSize(sizeRequest.paddingTop, key);
-    key = hashSize(sizeRequest.paddingRight, key);
-    key = hashSize(sizeRequest.paddingBottom, key);
-    key = hashSize(sizeRequest.paddingLeft, key);
-    key = hashSize(sizeRequest.borderTop, key);
-    key = hashSize(sizeRequest.borderRight, key);
-    key = hashSize(sizeRequest.borderBottom, key);
-    key = hashSize(sizeRequest.borderLeft, key);
-
-    hash_combine(key, sizeRequest.margins.top);
-    hash_combine(key, sizeRequest.margins.right);
-    hash_combine(key, sizeRequest.margins.bottom);
-    hash_combine(key, sizeRequest.margins.left);
-
-    hash_combine(key, sizeRequest.aspectRatio.has_value());
-    if (sizeRequest.aspectRatio.has_value()) {
-        hash_combine(key, *sizeRequest.aspectRatio);
-    }
 
     hash_combine(key, sizeRequest.automaticWidth);
     hash_combine(key, sizeRequest.automaticHeight);
@@ -1089,10 +1046,10 @@ auto evaluateSize(
     */
 
     size_t sizeKey = 0;
-    hash_combine(sizeKey, node);
-    sizeKey = hashSizeRequest(req, sizeKey);
-
     if (sizeCache) {
+        hash_combine(sizeKey, node);
+        sizeKey = hashSizeRequest(req, sizeKey);
+
         auto it = sizeCache->find(sizeKey);
         if (it != sizeCache->end()) {
             return it->second;
