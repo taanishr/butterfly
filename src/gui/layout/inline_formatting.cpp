@@ -45,7 +45,7 @@ namespace tree {
                 continue;
             }
 
-            if (child.get()->getPosition() == Position::Absolute || child.get()->getPosition() == Position::Fixed) {
+            if (child.get()->shared.position == Position::Absolute || child.get()->shared.position == Position::Fixed) {
                 continue;
             }
 
@@ -104,7 +104,7 @@ namespace tree {
             for (auto& child : node->children) {
                 appendBidiText(child.get(), paragraph);
             }
-        } else if (node->getPosition() != Position::Absolute && node->getPosition() != Position::Fixed) {
+        } else if (node->shared.position != Position::Absolute && node->shared.position != Position::Fixed) {
             // block handling; splits the line
             paragraph += "\n";
         }
@@ -917,8 +917,8 @@ namespace tree {
                 SizeRequest childRequest {
                     .position = child->shared.position,
                     .specified = {
-                        .width = tree.animationManager.width(child->animations[animation::Animatable::Width], child->getWidth()),
-                        .height = tree.animationManager.height(child->animations[animation::Animatable::Height], child->getHeight()),
+                        .width = tree.animationManager.width(child->animations[animation::Animatable::Width], child->shared.width),
+                        .height = tree.animationManager.height(child->animations[animation::Animatable::Height], child->shared.height),
                     },
                     .minimum = {.width = child->shared.minWidth, .height = child->shared.minHeight},
                     .maximum = {
@@ -940,7 +940,7 @@ namespace tree {
                     .borderLeft = child->shared.border.leftWidth.value_or(child->shared.border.width),
                     .margins = margins,
                     .aspectRatio = child->shared.aspectRatio,
-                    .automaticWidth = (child->getPosition() == Position::Absolute || child->getPosition() == Position::Fixed)
+                    .automaticWidth = (child->shared.position == Position::Absolute || child->shared.position == Position::Fixed)
                         ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
                     .automaticHeight = AutomaticSizing::UseContent,
                     .automaticMinimumWidth = AutomaticMinimum::Zero,
@@ -1095,8 +1095,8 @@ namespace tree {
                 SizeRequest childRequest {
                     .position = child->shared.position,
                     .specified = {
-                        .width = tree.animationManager.width(child->animations[animation::Animatable::Width], child->getWidth()),
-                        .height = tree.animationManager.height(child->animations[animation::Animatable::Height], child->getHeight()),
+                        .width = tree.animationManager.width(child->animations[animation::Animatable::Width], child->shared.width),
+                        .height = tree.animationManager.height(child->animations[animation::Animatable::Height], child->shared.height),
                     },
                     .minimum = {.width = child->shared.minWidth, .height = child->shared.minHeight},
                     .maximum = {
@@ -1118,7 +1118,7 @@ namespace tree {
                     .borderLeft = child->shared.border.leftWidth.value_or(child->shared.border.width),
                     .margins = margins,
                     .aspectRatio = child->shared.aspectRatio,
-                    .automaticWidth = (child->getPosition() == Position::Absolute || child->getPosition() == Position::Fixed)
+                    .automaticWidth = (child->shared.position == Position::Absolute || child->shared.position == Position::Fixed)
                         ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
                     .automaticHeight = AutomaticSizing::UseContent,
                     .automaticMinimumWidth = AutomaticMinimum::Zero,

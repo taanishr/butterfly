@@ -191,37 +191,13 @@ namespace tree {
             return element->preciseHitTest(localPoint, layout->layout, finalized);
         }
 
-        Position getPosition() const { return shared.position; }
         Display getDisplay() const { return computedDisplay.value_or(shared.display); }
-        Size getWidth() const { return shared.width; }
-        Size getHeight() const { return shared.height; }
-        float getOpacity() const { return shared.opacity; }
-        simd_float4 getBackgroundColor() const { return shared.backgroundColor; }
         simd_float4 getColor() const { return shared.color.value_or(effectiveColor); }
         simd_float3x3 getTransform() const { return shared.transform.value_or(matrix_identity_float3x3); }
         Size getMarginTop() const { return shared.marginTop.value_or(shared.margin); }
         Size getMarginBottom() const { return shared.marginBottom.value_or(shared.margin); }
         Size getMarginLeft() const { return shared.marginLeft.value_or(shared.margin); }
         Size getMarginRight() const { return shared.marginRight.value_or(shared.margin); }
-        Size getMargin() const { return shared.margin; }
-        std::optional<Size> getPaddingTop() const { return shared.paddingTop; }
-        std::optional<Size> getPaddingBottom() const { return shared.paddingBottom; }
-        Size getFlexGrow() const { return shared.flexGrow; }
-        Size getFlexShrink() const { return shared.flexShrink; }
-        FlexDirection getFlexDirection() const { return shared.flexDirection; }
-        JustifyContent getJustifyContent() const { return shared.justifyContent; }
-        AlignItems getAlignItems() const { return shared.alignItems; }
-        Size getFlexGap() const { return shared.flexGap; }
-        FlexWrap getFlexWrap() const { return shared.flexWrap; }
-        AlignContent getAlignContent() const { return shared.alignContent; }
-        AlignSelf getAlignSelf() const { return shared.alignSelf; }
-        JustifyItems getJustifyItems() const { return shared.justifyItems; }
-        JustifySelf getJustifySelf() const { return shared.justifySelf; }
-        const std::vector<Size>& getGridTemplateColumns() const { return shared.gridTemplateColumns; }
-        const std::vector<Size>& getGridTemplateRows() const { return shared.gridTemplateRows; }
-        Size getGridColumnGap() const { return shared.gridColumnGap; }
-        Size getGridRowGap() const { return shared.gridRowGap; }
-        GridPlacement getGridPlacement() const { return shared.gridPlacement; }
 
         
         std::unique_ptr<ElementBase> element;

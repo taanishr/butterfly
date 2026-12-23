@@ -297,8 +297,8 @@ namespace layout {
                 }
             }
 
-            float grow = child->getFlexGrow().resolveOr(Size::px(0.0f), 0.0f);
-            float shrink = child->getFlexShrink().resolveOr(Size::px(0.0f), 1.0f);
+            float grow = child->shared.flexGrow.resolveOr(Size::px(0.0f), 0.0f);
+            float shrink = child->shared.flexShrink.resolveOr(Size::px(0.0f), 1.0f);
             float scaledFlexShrink = shrink > 0.0f ? std::get<float>(flexBaseSize) * shrink : 0.0f;
             float usedMainSize = std::get<float>(flexBaseSize);
 

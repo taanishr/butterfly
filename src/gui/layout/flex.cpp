@@ -90,8 +90,8 @@ namespace layout {
     auto FlexResolver::phaseB() -> void {
         // FIXME: this is extremely ugly and terribly handled
         resolvedGap = std::visit(Overloaded {
-            [&](float availableMain) { return node->getFlexGap().resolve(Size::px(availableMain)).value_or(0.0f); },
-            [&](const auto&) { return node->getFlexGap().resolve(Size::autoSize()).value_or(0.0f); },
+            [&](float availableMain) { return node->shared.flexGap.resolve(Size::px(availableMain)).value_or(0.0f); },
+            [&](const auto&) { return node->shared.flexGap.resolve(Size::autoSize()).value_or(0.0f); },
         }, flex.axis.mainSize(availableSize));
 
 
@@ -99,7 +99,7 @@ namespace layout {
 
         for (uint64_t i = 0; i < node->children.size(); ++i) {
             auto childAsPtr = node->children[i].get();
-            auto position = childAsPtr->getPosition();
+            auto position = childAsPtr->shared.position;
             if (position == Position::Absolute || position == Position::Fixed) {
                 continue;
             }
@@ -108,14 +108,14 @@ namespace layout {
                 continue;
             }
 
-            auto selfAlign = childAsPtr->getAlignSelf();
+            auto selfAlign = childAsPtr->shared.alignSelf;
             AlignItems effectiveAlign = flex.effectiveAlign(selfAlign);
 
             SizeRequest childRequest {
                 .position = childAsPtr->shared.position,
                 .specified = {
-                    .width = tree.animationManager.width(childAsPtr->animations[animation::Animatable::Width], childAsPtr->getWidth()),
-                    .height = tree.animationManager.height(childAsPtr->animations[animation::Animatable::Height], childAsPtr->getHeight()),
+                    .width = tree.animationManager.width(childAsPtr->animations[animation::Animatable::Width], childAsPtr->shared.width),
+                    .height = tree.animationManager.height(childAsPtr->animations[animation::Animatable::Height], childAsPtr->shared.height),
                 },
                 .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childAsPtr->shared.minWidth, .height = childAsPtr->shared.minHeight},
@@ -250,8 +250,8 @@ namespace layout {
                 SizeRequest childRequest {
                     .position = childNode->shared.position,
                     .specified = {
-                        .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->getWidth()),
-                        .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->getHeight()),
+                        .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
+                        .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                     },
                     .override = {.width = std::monostate{}, .height = std::monostate{}},
                     .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
@@ -381,8 +381,8 @@ namespace layout {
             SizeRequest childRequest {
                 .position = childNode->shared.position,
                 .specified = {
-                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->getWidth()),
-                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->getHeight()),
+                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
+                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
                 .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
@@ -428,7 +428,7 @@ namespace layout {
         // the container size
         for (auto& child : node->children) {
             auto childNode = child.get();
-            auto position = childNode->getPosition();
+            auto position = childNode->shared.position;
             if (position != Position::Absolute && position != Position::Fixed)
                 continue;
 
@@ -440,8 +440,8 @@ namespace layout {
             SizeRequest childRequest {
                 .position = childNode->shared.position,
                 .specified = {
-                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->getWidth()),
-                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->getHeight()),
+                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
+                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
                 .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
@@ -495,11 +495,11 @@ namespace layout {
         const FrameInfo& frameInfo, const SizeResult& sizeResult, const SizeRequest& sizeRequest,
         bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache
     ) {
-        auto flexDirection = node->getFlexDirection();
-        auto justifyContent = node->getJustifyContent();
-        auto alignItems = node->getAlignItems();
-        auto alignContentVal = node->getAlignContent();
-        auto flexWrap = node->getFlexWrap();
+        auto flexDirection = node->shared.flexDirection;
+        auto justifyContent = node->shared.justifyContent;
+        auto alignItems = node->shared.alignItems;
+        auto alignContentVal = node->shared.alignContent;
+        auto flexWrap = node->shared.flexWrap;
 
         FlexLayout flexContext {flexDirection, justifyContent, alignItems, alignContentVal, flexWrap};
         flexContext.axis.applyDirection(constraints.inheritedProperties.direction);

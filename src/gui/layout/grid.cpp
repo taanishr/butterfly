@@ -14,7 +14,7 @@
 
 namespace layout {
     void GridLayout::addChild(size_t childIndex, TreeNode* node, GridItemContributions widthContributions) {
-        auto gridPlacement = node->getGridPlacement();
+        auto gridPlacement = node->shared.gridPlacement;
 
         std::optional<int> cs, ce, rs, re;
 
@@ -1486,8 +1486,8 @@ namespace layout {
                                std::unordered_map<size_t, SizeResult>& sizeCache)
         : tree{tree}, node{node}, parentConstraints{parentConstraints},
           childConstraints{childConstraints},
-          alignItems{node->getAlignItems()},
-          justifyItems{node->getJustifyItems()},
+          alignItems{node->shared.alignItems},
+          justifyItems{node->shared.justifyItems},
           frameInfo{frameInfo}, containerSize{containerSize}, mutate{mutate},
           sizeCache{sizeCache}
     {}
@@ -1503,19 +1503,19 @@ namespace layout {
     // resolve cols fully
     void GridResolver::phaseB() {
         // idt these should be sizes?
-        auto& templateCols = node->getGridTemplateColumns();
-        auto& templateRows = node->getGridTemplateRows();
+        auto& templateCols = node->shared.gridTemplateColumns;
+        auto& templateRows = node->shared.gridTemplateRows;
 
         float colGap = std::visit(Overloaded {
-            [&](float width) { return node->getGridColumnGap().resolve(Size::px(width)).value_or(0.0f); },
-            [&](const auto&) { return node->getGridColumnGap().resolve(Size::autoSize()).value_or(0.0f); },
+            [&](float width) { return node->shared.gridColumnGap.resolve(Size::px(width)).value_or(0.0f); },
+            [&](const auto&) { return node->shared.gridColumnGap.resolve(Size::autoSize()).value_or(0.0f); },
         }, containerSize.innerSize.width);
 
         auto preparedChildConstraints = prepareChildConstraints();
 
         for (size_t i = 0; i < node->children.size(); ++i) {
             auto childNode = node->children[i].get();
-            auto childPos = childNode->getPosition();
+            auto childPos = childNode->shared.position;
             if (childPos == Position::Absolute || childPos == Position::Fixed)
                 continue;
 
@@ -1526,8 +1526,8 @@ namespace layout {
             SizeRequest childRequest {
                 .position = childNode->shared.position,
                 .specified = {
-                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->getWidth()),
-                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->getHeight()),
+                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
+                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
                 .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
@@ -1640,8 +1640,8 @@ namespace layout {
         for (size_t i = 0; i < templateCols.size(); ++i)
             colSizingFunctions[i] = templateCols[i];
 
-        auto justifyContent = node->getJustifyContent();
-        auto alignContent = node->getAlignContent();
+        auto justifyContent = node->shared.justifyContent;
+        auto alignContent = node->shared.alignContent;
 
         auto colSizes = gridLayout.sizeTracks(colSizingFunctions, containerSize, true, colGap, justifyContent, alignContent);
         auto colOffsets = gridLayout.positionTracks(containerSize, colSizes, true, colGap, justifyContent, alignContent);
@@ -1657,8 +1657,8 @@ namespace layout {
     // resolve rows fully
     void GridResolver::phaseC() {
         float rowGap = std::visit(Overloaded {
-            [&](float height) { return node->getGridRowGap().resolve(Size::px(height)).value_or(0.0f); },
-            [&](const auto&) { return node->getGridRowGap().resolve(Size::autoSize()).value_or(0.0f); },
+            [&](float height) { return node->shared.gridRowGap.resolve(Size::px(height)).value_or(0.0f); },
+            [&](const auto&) { return node->shared.gridRowGap.resolve(Size::autoSize()).value_or(0.0f); },
         }, containerSize.innerSize.height);
 
         auto preparedChildConstraints = prepareChildConstraints();
@@ -1670,7 +1670,7 @@ namespace layout {
             float cellW = gridLayout.colTracks[*placement.colEnd - 1].offset + gridLayout.colTracks[*placement.colEnd - 1].size - cellX;
 
             JustifyItems effectiveJustify = justifyItems;
-            auto selfJustify = childNode->getJustifySelf();
+            auto selfJustify = childNode->shared.justifySelf;
             if (selfJustify != JustifySelf::Auto) {
                 switch (selfJustify) {
                     case JustifySelf::Stretch: {
@@ -1701,8 +1701,8 @@ namespace layout {
             SizeRequest childRequest {
                 .position = childNode->shared.position,
                 .specified = {
-                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->getWidth()),
-                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->getHeight()),
+                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
+                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
                 .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
@@ -1801,14 +1801,14 @@ namespace layout {
             item.heightContributions = {.minimum = minimum, .minContent = minContent, .maxContent = maxContent};
         }
 
-        auto& templateRows = node->getGridTemplateRows();
+        auto& templateRows = node->shared.gridTemplateRows;
 
         std::vector<SizeState> rowSizingFunctions (gridLayout.grid.numRows, Size::autoSize());
         for (size_t i = 0; i < templateRows.size(); ++i)
             rowSizingFunctions[i] = templateRows[i];
 
-        auto justifyContent = node->getJustifyContent();
-        auto alignContent = node->getAlignContent();
+        auto justifyContent = node->shared.justifyContent;
+        auto alignContent = node->shared.alignContent;
 
         auto rowSizes = gridLayout.sizeTracks(rowSizingFunctions, containerSize, false, rowGap, justifyContent, alignContent);
         auto rowOffsets = gridLayout.positionTracks(containerSize, rowSizes, false, rowGap, justifyContent, alignContent);
@@ -1853,7 +1853,7 @@ namespace layout {
             preparedChildConstraints.cursor = {cellX, cellY};
 
             AlignItems effectiveAlign = alignItems;
-            auto selfAlign = childNode->getAlignSelf();
+            auto selfAlign = childNode->shared.alignSelf;
             if (selfAlign != AlignSelf::Auto) {
                 switch (selfAlign) {
                     case AlignSelf::Stretch: {
@@ -1879,7 +1879,7 @@ namespace layout {
             }
 
             JustifyItems effectiveJustify = justifyItems;
-            auto selfJustify = childNode->getJustifySelf();
+            auto selfJustify = childNode->shared.justifySelf;
             if (selfJustify != JustifySelf::Auto) {
                 switch (selfJustify) {
                     case JustifySelf::Stretch: {
@@ -1912,8 +1912,8 @@ namespace layout {
             SizeRequest childRequest {
                 .position = childNode->shared.position,
                 .specified = {
-                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->getWidth()),
-                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->getHeight()),
+                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
+                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
                 .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
@@ -1994,7 +1994,7 @@ namespace layout {
         // the container size
         for (auto& child : node->children) {
             auto childNode = child.get();
-            auto childPos = childNode->getPosition();
+            auto childPos = childNode->shared.position;
             if (childPos != Position::Absolute && childPos != Position::Fixed) {
                 continue;
             }
@@ -2007,8 +2007,8 @@ namespace layout {
             SizeRequest childRequest {
                 .position = childNode->shared.position,
                 .specified = {
-                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->getWidth()),
-                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->getHeight()),
+                    .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
+                    .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
                 .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},

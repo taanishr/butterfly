@@ -791,7 +791,7 @@ namespace tree {
         TreeNode* lastInFlowCollapsableChild = nullptr;
 
         for (auto& child : node->children) {
-            auto position = child->getPosition();
+            auto position = child->shared.position;
             auto display = child->getDisplay();
 
             if ((position == Position::Static || position == Position::Relative) && display == Display::Block) {
@@ -801,7 +801,7 @@ namespace tree {
         }
 
         // check if out of flow
-        auto currPosition = node->getPosition();
+        auto currPosition = node->shared.position;
         bool currOutOfFlow = currPosition == Position::Absolute || currPosition == Position::Fixed;
 
         // this eliminates flex/grid... is that what we want?
@@ -811,8 +811,8 @@ namespace tree {
         }
 
         // skip continuation if padding defined
-        bool nodeBlocksTopChain = node->getPaddingTop().has_value();
-        bool nodeBlocksBottomChain = node->getPaddingBottom().has_value();
+        bool nodeBlocksTopChain = node->shared.paddingTop.has_value();
+        bool nodeBlocksBottomChain = node->shared.paddingBottom.has_value();
 
         if (nodeBlocksTopChain) {
             firstInFlowCollapsableChild = nullptr;
@@ -936,9 +936,9 @@ namespace tree {
 
         SizePair available {.width = constraints.availableWidth, .height = constraints.availableHeight};
 
-        if (node->getPosition() == Position::Absolute) {
+        if (node->shared.position == Position::Absolute) {
             available = {.width = constraints.absoluteContainingBlock.width, .height = constraints.absoluteContainingBlock.height};
-        } else if (node->getPosition() == Position::Fixed) {
+        } else if (node->shared.position == Position::Fixed) {
             available = {.width = constraints.fixedContainingBlock.width, .height = constraints.fixedContainingBlock.height};
         }
 
@@ -947,8 +947,8 @@ namespace tree {
             : SizeRequest {
                 .position = node->shared.position,
                 .specified = {
-                    .width = animationManager.width(node->animations[animation::Animatable::Width], node->getWidth()),
-                    .height = animationManager.height(node->animations[animation::Animatable::Height], node->getHeight()),
+                    .width = animationManager.width(node->animations[animation::Animatable::Width], node->shared.width),
+                    .height = animationManager.height(node->animations[animation::Animatable::Height], node->shared.height),
                 },
                 .minimum = {.width = node->shared.minWidth, .height = node->shared.minHeight},
                 .maximum = {
@@ -970,7 +970,7 @@ namespace tree {
                 .borderLeft = node->shared.border.leftWidth.value_or(node->shared.border.width),
                 .margins = prelayout.resolvedMargins,
                 .aspectRatio = node->shared.aspectRatio,
-                .automaticWidth = (node->getPosition() == Position::Absolute || node->getPosition() == Position::Fixed) ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
+                .automaticWidth = (node->shared.position == Position::Absolute || node->shared.position == Position::Fixed) ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
                 .automaticHeight = AutomaticSizing::UseContent,
                 .automaticMinimumWidth = AutomaticMinimum::Zero,
                 .automaticMinimumHeight = AutomaticMinimum::Zero,
@@ -1016,7 +1016,7 @@ namespace tree {
 
         // here: absolute replaces its containing block if
         // not static or is transformed
-        if (node->getPosition() != Position::Static || node->shared.transform) {
+        if (node->shared.position != Position::Static || node->shared.transform) {
             childConstraints.absoluteContainingBlock = {
                 .origin = {0.0f, 0.0f},
                 .width = sizeResult.paddingBoxSize.width,
@@ -1173,7 +1173,7 @@ namespace tree {
         const auto& paddingBoxSize = result.sizeResult.paddingBoxSize;
 
 
-        auto position = node->getPosition();
+        auto position = node->shared.position;
         
         ContainingBlock containingBlock = constraints.containingBlock;
         if (position == Position::Fixed) {
@@ -1362,7 +1362,7 @@ namespace tree {
         
             node->transform = simd_mul(constraints.transform, localTransform);
             node->inverseTransform = simd_inverse(node->transform);
-            node->effectiveOpacity = constraints.opacity * animationManager.opacity(node->animations[animation::Animatable::Opacity], node->getOpacity());
+            node->effectiveOpacity = constraints.opacity * animationManager.opacity(node->animations[animation::Animatable::Opacity], node->shared.opacity);
 
             node->atomized = node->element->postLayout(constraints, node->shared,*node->atomized, result.layout);
         }, result.layout);
@@ -1637,7 +1637,7 @@ namespace tree {
             auto finalizedConstraints = constraints;
             finalizedConstraints.transform = node->transform;
             finalizedConstraints.opacity = node->effectiveOpacity;
-            finalizedConstraints.backgroundColor = animationManager.color(node->animations[animation::Animatable::BackgroundColor], node->getBackgroundColor());
+            finalizedConstraints.backgroundColor = animationManager.color(node->animations[animation::Animatable::BackgroundColor], node->shared.backgroundColor);
             finalizedConstraints.inheritedProperties.color = node->effectiveColor;
             auto finalized = node->element->finalize(finalizedConstraints, node->shared, atomized, layout, placed);
             node->finalized = finalized;
