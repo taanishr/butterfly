@@ -108,7 +108,7 @@ namespace elements {
     template <ElementType E, typename P, typename S, typename D, typename U>
         requires ProcessorType<P, S, D, U>
     struct Element : ElementBase {
-        Element(UIContext& ctx, E&& elem, P& proc):
+        Element(E&& elem, P& proc):
             element{std::move(elem)}, processor{proc}
         {
             hitTestFunction = processor.setupHitTestFunction();
@@ -191,8 +191,6 @@ namespace elements {
 
             return true;
         }
-
-        ~Element() override {};
 
         std::function<bool(HitTestContext<U>& context, simd_float2 testPoint)> hitTestFunction;
         E element;

@@ -256,7 +256,7 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
                 NS::WindowStyleMaskClosable|NS::WindowStyleMaskTitled|NS::WindowStyleMaskMiniaturizable|NS::WindowStyleMaskResizable,
                 NS::BackingStoreBuffered,
                 false
-             );
+            );
     
     device = MTL::CreateSystemDefaultDevice();
 
@@ -268,7 +268,7 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
     //    view->setClearColor(MTL::ClearColor::Make(0.33,0.33,0.33,0.33));
     
     view->setColorPixelFormat(MTL::PixelFormat::PixelFormatRGBA8Unorm);
-//    view->setClearColor(MTL::ClearColor::Make(0,0,0,1));
+    AppKit_Extensions::setDepthStencilStorageMode(reinterpret_cast<void*>(view),  static_cast<uint32_t>(MTL::StorageModeMemoryless));
     view->setDepthStencilPixelFormat(MTL::PixelFormat::PixelFormatDepth32Float);
     AppKit_Extensions::setMaximumDrawableCount(reinterpret_cast<void*>(view), MaxOutstandingFrameCount);
     

@@ -21,7 +21,7 @@ public func setWindowTransparent(windowPtr: UnsafeMutableRawPointer) {
     
     window.isOpaque = false;
     window.backgroundColor = .clear;
-    
+
     if let contentView = window.contentView as? MTKView {
         contentView.wantsLayer = true;
         contentView.layer?.isOpaque = false;
@@ -35,6 +35,15 @@ public func setMaximumDrawableCount(viewPtr: UnsafeMutableRawPointer, count: CIn
     
     if let CAMetalLayer = view.layer as? CAMetalLayer {
         CAMetalLayer.maximumDrawableCount = Int(count);
+    }
+}
+
+@_cdecl("setDepthStencilStorageMode")
+public func setDepthStencilStorageMode(viewPtr: UnsafeMutableRawPointer, mode: CUnsignedInt) {
+    let view = Unmanaged<MTKView>.fromOpaque(viewPtr).takeUnretainedValue();
+    
+    if let checkedMode = MTLStorageMode(rawValue: UInt(mode)) {
+        view.depthStencilStorageMode = checkedMode;
     }
 }
 

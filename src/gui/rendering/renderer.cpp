@@ -28,7 +28,7 @@ Renderer::Renderer(MTL::Device* device, MTK::View* view):
 {
     auto rootElem = elements::Div(ctx);
 
-    auto* rootNode = rootTree.createRoot(ctx, std::move(rootElem), gui::getDivProcessor(ctx));
+    auto* rootNode = rootTree.createRoot(std::move(rootElem), gui::getDivProcessor(ctx));
     rootNode->shared.width = style::Size::percent(1.0);
     rootNode->shared.height = style::Size::percent(1.0);
     rootTree.markDirty();

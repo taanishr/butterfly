@@ -121,8 +121,8 @@ namespace tree {
     struct TreeNode {
         template<ElementType E, typename P>
             requires ProcessorType<P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>
-        TreeNode(UIContext& ctx, E&& elem, P& processor)
-            : element(std::make_unique<Element<E,P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>>(ctx, std::move(elem), processor)),
+        TreeNode(E&& elem, P& processor)
+            : element(std::make_unique<Element<E,P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>>(std::move(elem), processor)),
             parent(nullptr),
             id(nextId++),
             paintPreorderIndex{0},
@@ -217,7 +217,6 @@ namespace tree {
         std::optional<bidi::TextBidiInput> textBidiInput;
         std::optional<Placed> placed;
         std::any finalized;
-        simd_float2 globalOffset {0.0f, 0.0f};
         simd_float2 scrollOffset {0.0f, 0.0f};
         simd_float2 scrollContentSize {0.0f, 0.0f};
         simd_float2 scrollViewportSize {0.0f, 0.0f};

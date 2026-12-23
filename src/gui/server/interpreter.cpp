@@ -19,22 +19,22 @@ namespace tree {
     std::unique_ptr<TreeNode> createNode(UIContext& ctx, ElementKind kind) {
         switch (kind) {
             case ElementKind::Div: {
-                return std::make_unique<TreeNode>(ctx, elements::Div{ctx}, getDivProcessor(ctx));
+                return std::make_unique<TreeNode>(elements::Div{ctx}, getDivProcessor(ctx));
             }
             case ElementKind::Text: {
-                auto node = std::make_unique<TreeNode>(ctx, elements::Text{ctx}, getTextProcessor(ctx));
+                auto node = std::make_unique<TreeNode>(elements::Text{ctx}, getTextProcessor(ctx));
                 node->shared.display = Display::Inline;
                 node->shared.text = "";
                 return node;
             }
             case ElementKind::Image: {
-                auto node = std::make_unique<TreeNode>(ctx, elements::Image{ctx}, getImageProcessor(ctx));
+                auto node = std::make_unique<TreeNode>(elements::Image{ctx}, getImageProcessor(ctx));
                 node->shared.display = Display::Inline;
                 node->shared.source = "";
                 return node;
             }
             case ElementKind::Svg: {
-                auto node = std::make_unique<TreeNode>(ctx, elements::SVG{ctx}, getSVGProcessor(ctx));
+                auto node = std::make_unique<TreeNode>(elements::SVG{ctx}, getSVGProcessor(ctx));
                 node->shared.display = Display::Inline;
                 node->shared.source = "";
                 return node;

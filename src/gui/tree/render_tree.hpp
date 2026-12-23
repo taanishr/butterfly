@@ -26,8 +26,8 @@ namespace tree {
     struct RenderTree {
         template<ElementType E, typename P>
             requires ProcessorType<P, typename E::StorageType, typename E::DescriptorType, typename E::UniformsType>
-        TreeNode* createRoot(UIContext& ctx, E elem, P& processor) {
-            elementTree = std::make_unique<TreeNode>(ctx, std::move(elem), processor);
+        TreeNode* createRoot(E elem, P& processor) {
+            elementTree = std::make_unique<TreeNode>(std::move(elem), processor);
             nodesById[elementTree->id] = elementTree.get();
             return elementTree.get();
         }

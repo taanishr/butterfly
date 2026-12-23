@@ -596,7 +596,7 @@ namespace tree {
         auto& ctx = gui::ContextManager::getContext();
         auto& proc = gui::getDivProcessor(ctx);
 
-        auto box = std::make_unique<TreeNode>(ctx, elements::Div{ctx}, proc);
+        auto box = std::make_unique<TreeNode>(elements::Div{ctx}, proc);
         box->metadata.anonymous = true;
         box->metadata.displayName = "anonymous";
         box->shared.display = Display::Block;
@@ -1253,7 +1253,6 @@ namespace tree {
                 offset.y += baseOrigin.y;
             }
 
-            node->globalOffset = baseOrigin; // why does this field matter?
             
             size_t clipCount = constraints.clipUniforms.size();
             if (position == Position::Absolute) {

@@ -23,7 +23,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A54858AE2E60DCA200CBA95F /* MTK-Extensions */ = {
+		A54858AE2E60DCA200CBA95F /* Sources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Sources;
 			sourceTree = "<group>";
@@ -44,7 +44,7 @@
 		A54858A32E60DCA200CBA95F = {
 			isa = PBXGroup;
 			children = (
-				A54858AE2E60DCA200CBA95F /* MTK-Extensions */,
+				A54858AE2E60DCA200CBA95F /* Sources */,
 				A54858AD2E60DCA200CBA95F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -73,7 +73,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A54858AE2E60DCA200CBA95F /* MTK-Extensions */,
+				A54858AE2E60DCA200CBA95F /* Sources */,
 			);
 			name = "MTK-Extensions";
 			packageProductDependencies = (
@@ -255,11 +255,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				LIBRARY_SEARCH_PATHS = (
-					"$(inherited)",
-					
-				);
 				CONFIGURATION_BUILD_DIR = "$(SRCROOT)/../../build/apple-extensions";
+				LIBRARY_SEARCH_PATHS = "$(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 			};
@@ -269,11 +266,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				LIBRARY_SEARCH_PATHS = (
-					"$(inherited)",
-					
-				);
 				CONFIGURATION_BUILD_DIR = "$(SRCROOT)/../../build/apple-extensions";
+				LIBRARY_SEARCH_PATHS = "$(inherited)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 			};
