@@ -1985,10 +1985,9 @@ namespace layout {
             preparedChildConstraints.origin.y += margins.top;
             preparedChildConstraints.cursor.y += margins.top;
 
-            tree.layoutRecursive(
-                childNode, frameInfo, preparedChildConstraints,
-                mutate, childRequest
-            );
+            if (mutate) {
+                tree.layoutRecursive(childNode, frameInfo, preparedChildConstraints, mutate, childRequest);
+            }
         }
 
         // out of flow items aren't grid items; go back and lay out the out of flow items against
@@ -1996,8 +1995,9 @@ namespace layout {
         for (auto& child : node->children) {
             auto childNode = child.get();
             auto childPos = childNode->getPosition();
-            if (childPos != Position::Absolute && childPos != Position::Fixed)
+            if (childPos != Position::Absolute && childPos != Position::Fixed) {
                 continue;
+            }
 
             preparedChildConstraints = prepareChildConstraints();
             const auto& containingBlock = childPos == Position::Fixed
@@ -2037,7 +2037,9 @@ namespace layout {
                 .automaticMinimumHeight = AutomaticMinimum::Zero,
             };
 
-            tree.layoutRecursive(childNode, frameInfo, preparedChildConstraints, mutate, childRequest);
+            if (mutate) {
+                tree.layoutRecursive(childNode, frameInfo, preparedChildConstraints, mutate, childRequest);
+            }
         }
     }
 

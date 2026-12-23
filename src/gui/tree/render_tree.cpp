@@ -201,8 +201,8 @@ namespace tree {
         hash_combine(hash, constraints.origin.y);
         hash_combine(hash, constraints.cursor.x);
         hash_combine(hash, constraints.cursor.y);
-        hashSize(constraints.availableWidth, hash);
-        hashSize(constraints.availableHeight, hash);
+        hash = hashSize(constraints.availableWidth, hash);
+        hash = hashSize(constraints.availableHeight, hash);
         hash_combine(hash, static_cast<int>(constraints.inheritedProperties.direction));
         hash_combine(hash, static_cast<int>(constraints.inheritedProperties.textAlign));
         hash_combine(hash, constraints.inheritedProperties.color.x);
@@ -214,20 +214,20 @@ namespace tree {
         hash_combine(hash, constraints.frameInfo.scale);
         hash_combine(hash, constraints.containingBlock.origin.x);
         hash_combine(hash, constraints.containingBlock.origin.y);
-        hashSize(constraints.containingBlock.width, hash);
-        hashSize(constraints.containingBlock.height, hash);
+        hash = hashSize(constraints.containingBlock.width, hash);
+        hash = hashSize(constraints.containingBlock.height, hash);
         hash_combine(hash, constraints.absoluteContainingBlock.origin.x);
         hash_combine(hash, constraints.absoluteContainingBlock.origin.y);
-        hashSize(constraints.absoluteContainingBlock.width, hash);
-        hashSize(constraints.absoluteContainingBlock.height, hash);
+        hash = hashSize(constraints.absoluteContainingBlock.width, hash);
+        hash = hashSize(constraints.absoluteContainingBlock.height, hash);
         hash_combine(hash, constraints.fixedContainingBlock.origin.x);
         hash_combine(hash, constraints.fixedContainingBlock.origin.y);
-        hashSize(constraints.fixedContainingBlock.width, hash);
-        hashSize(constraints.fixedContainingBlock.height, hash);
+        hash = hashSize(constraints.fixedContainingBlock.width, hash);
+        hash = hashSize(constraints.fixedContainingBlock.height, hash);
         hash_combine(hash, constraints.scrollport.origin.x);
         hash_combine(hash, constraints.scrollport.origin.y);
-        hashSize(constraints.scrollport.width, hash);
-        hashSize(constraints.scrollport.height, hash);
+        hash = hashSize(constraints.scrollport.width, hash);
+        hash = hashSize(constraints.scrollport.height, hash);
         hash_combine(hash, static_cast<int>(constraints.edgeIntent.edgeDisplayMode));
         hash_combine(hash, constraints.edgeIntent.intent);
         hash_combine(hash, constraints.edgeIntent.collapsable);
@@ -324,7 +324,7 @@ namespace tree {
         node->inheritedProperties = node->parent ? node->parent->inheritedProperties : layout::InheritedProperties{};
 
         if (node->shared.font) {
-            node->inheritedProperties.font = *node->shared.font;
+            node->inheritedProperties.font = gui::ContextManager::getContext().fontMap.id(*node->shared.font);
         }
 
         if (node->shared.fontSize) {
@@ -490,7 +490,6 @@ namespace tree {
         }
         // initial layout pass
         if (needsLayoutPass) {
-            layoutCache.clear();
             sizeCache.clear();
             instrumentation::PhaseTimer timer{instrumentation::Phase::Layout};
             layoutPhase(root, frameInfo, rootConstraints);
@@ -930,7 +929,9 @@ namespace tree {
         constraints.inheritedProperties.fontSize = node->inheritedProperties.fontSize;
         constraints.inheritedProperties.lineHeight = node->inheritedProperties.lineHeight;
 
-        auto key = makeConstraintsKey(constraints);
+        if (mutate) {
+            node->constraintsKey = makeConstraintsKey(constraints);
+        }
 
         auto& atomized = *node->atomized;
         auto& prelayout = *node->preLayout;
@@ -985,20 +986,6 @@ namespace tree {
         if (intrinsicHeightRequestOverride.value_or(IntrinsicRequest::None) != IntrinsicRequest::None) {
             sizeRequest.intrinsicHeightRequest = intrinsicHeightRequestOverride;
             sizeRequest.resolvingIntrinsicHeight = true;
-        }
-
-        ConstraintsKey layoutKey = key;
-        hash_combine(layoutKey.value, node->id);
-        hashSizeRequest(sizeRequest, layoutKey.value);
-
-        auto cachedLayout = layoutCache.find(layoutKey);
-        // we dont need a mutation; just fetch the cached result
-        // that being said idk if I care about this cache existing
-        if (!mutate) {
-            instrumentation::recordSpeculativeLayoutCache(cachedLayout != layoutCache.end());
-            if (cachedLayout != layoutCache.end()) {
-                return cachedLayout->second;
-            }
         }
 
         auto sizeResult = evaluateSize(*this, node, frameInfo, constraints, sizeRequest, sizeCache);
@@ -1143,7 +1130,7 @@ namespace tree {
             }
         }
 
-        std::visit([](auto& state) {
+        std::visit([&](auto& state) {
             for (auto& fragment : state.boxFragments) {
                 fragment.localComputedBox = fragment.computedBox;
                 fragment.localComputedPaddingBox = fragment.computedPaddingBox;
@@ -1160,11 +1147,8 @@ namespace tree {
 
         if (mutate) {
             node->layout = output;
-            node->constraintsKey = key;
             node->dirtySelf |= DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
         }
-
-        layoutCache[layoutKey] = output;
 
         return output;
     }

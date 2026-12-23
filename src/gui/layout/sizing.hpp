@@ -326,9 +326,9 @@ auto resolveInnerHeight(const SizeState& size, const PaddingResult& padding, con
 auto resolvePaddingBoxWidth(const SizeState& size, const BorderResult& border) -> SizeState;
 auto resolvePaddingBoxHeight(const SizeState& size, const BorderResult& border) -> SizeState;
 
-auto hashSize(const SizeState& size, std::size_t& key) -> void;
-auto hashSizePair(const SizePair& size, std::size_t& key) -> void;
-auto hashSizeRequest(const SizeRequest& sizeRequest, std::size_t& key) -> void;
+auto hashSize(const SizeState& size, std::size_t key) -> std::size_t;
+auto hashSizePair(const SizePair& size, std::size_t key) -> std::size_t;
+auto hashSizeRequest(const SizeRequest& sizeRequest, std::size_t key) -> std::size_t;
 
 auto evaluateSize(
     tree::RenderTree& tree,

@@ -118,7 +118,6 @@ namespace tree {
         std::unique_ptr<TreeNode> elementTree;
         std::vector<std::unique_ptr<TreeNode>> pendingDeletes;
 
-        std::unordered_map<ConstraintsKey, layout::LayoutResult> layoutCache;
         std::unordered_map<size_t, SizeResult> sizeCache;
     };
 

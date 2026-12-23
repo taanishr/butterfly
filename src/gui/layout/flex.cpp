@@ -419,7 +419,9 @@ namespace layout {
                 childRequest.automaticWidth = placement.alignment == AlignItems::Stretch ? AutomaticSizing::UseAvailable : AutomaticSizing::UseContent;
             }
 
-            tree.layoutRecursive(childNode, frameInfo, std::move(preparedChildConstraints), mutate, std::move(childRequest));
+            if (mutate) {
+                tree.layoutRecursive(childNode, frameInfo, std::move(preparedChildConstraints), mutate, std::move(childRequest));
+            }
         }
 
         // out of flow items aren't flex items; go back and lay out the out of flow items against
@@ -468,7 +470,9 @@ namespace layout {
                 .automaticMinimumHeight = AutomaticMinimum::Zero,
             };
 
-            tree.layoutRecursive(childNode, frameInfo, std::move(preparedChildConstraints), mutate, std::move(childRequest));
+            if (mutate) {
+                tree.layoutRecursive(childNode, frameInfo, std::move(preparedChildConstraints), mutate, std::move(childRequest));
+            }
         }
 
         float minimumMainContribution = 0.0f;

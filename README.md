@@ -139,6 +139,13 @@ I can tell you about every line of code in this codebase; except the CMake and b
 Useful flags: \
 `--debug-ui`: enables an inspect element esque debugger that looks sweet.
 
+The ts bindings can use it too. Build the library with the inspector, then set `BUTTERFLY_DEBUG_UI=1`:
+
+```sh
+scripts/ship.sh --debug-ui library
+cd bindings/js && BUTTERFLY_DEBUG_UI=1 npm run settings
+```
+
 ## Examples
 Here's a few test harnesses I've had Claude build while testing features:
 

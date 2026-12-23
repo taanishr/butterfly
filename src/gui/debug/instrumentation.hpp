@@ -107,7 +107,6 @@ namespace instrumentation {
         std::chrono::nanoseconds elapsed{};
         std::array<PhaseDiagnostics, static_cast<std::size_t>(Phase::Count)> phases{};
         CacheDiagnostics renderOrderCache;
-        CacheDiagnostics speculativeLayoutCache;
         RenderDiagnostics render;
         HitTestDiagnostics hitTests;
         std::deque<MutationDiagnostics> mutations;
@@ -145,7 +144,6 @@ namespace instrumentation {
             uint32_t immediateReason,
             std::chrono::nanoseconds rebuildTime
         );
-        void recordSpeculativeLayoutCache(bool hit);
         void recordRenderWork(uint64_t nodes, uint64_t drawCalls, uint64_t atoms);
         void recordBufferWrite(uint64_t bytes);
         void recordHitTest(uint64_t nodesExamined, uint64_t hits, std::chrono::nanoseconds elapsed);
@@ -208,10 +206,6 @@ namespace instrumentation {
         std::chrono::nanoseconds rebuildTime = {}
     ) {
         if constexpr (enabled) getDiagnostics().recordRenderOrderCache(hit, reasons, rebuildTime);
-    }
-
-    inline void recordSpeculativeLayoutCache(bool hit) {
-        if constexpr (enabled) getDiagnostics().recordSpeculativeLayoutCache(hit);
     }
 
     inline void recordRenderWork(uint64_t nodes, uint64_t drawCalls, uint64_t atoms) {

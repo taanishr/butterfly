@@ -518,13 +518,10 @@ namespace Inspector {
             phaseStatsText.set(Property::Text, phases);
 
             cacheStatsText.set(Property::Text, std::format(
-                "render order  {} hit / {} miss  {:.2f} ms\n"
-                "spec layout   {} hit / {} miss",
+                "render order  {} hit / {} miss  {:.2f} ms",
                 frame.renderOrderCache.hits,
                 frame.renderOrderCache.misses,
-                milliseconds(frame.renderOrderCache.rebuildTime),
-                frame.speculativeLayoutCache.hits,
-                frame.speculativeLayoutCache.misses
+                milliseconds(frame.renderOrderCache.rebuildTime)
             ));
 
             renderStatsText.set(Property::Text, std::format(

@@ -1,5 +1,6 @@
 #include "text_shaper.hpp"
 #include "glyphs.hpp"
+#include "gui/context/context_manager.hpp"
 #include "utf8.hpp"
 #include <hb-ft.h>
 #include <hb.h>
@@ -18,17 +19,17 @@ TextShaper::~TextShaper() {
     FT_Done_FreeType(ft);
 }
 
-TextShaper::Font& TextShaper::getFont(const std::string& fontName) {
-    if (auto found = fonts.find(fontName); found != fonts.end()) {
+TextShaper::Font& TextShaper::getFont(uint32_t fontId) {
+    if (auto found = fonts.find(fontId); found != fonts.end()) {
         return found->second;
     }
 
     FT_Face face = nullptr;
-    FT_New_Face(ft, fontName.c_str(), 0, &face);
+    FT_New_Face(ft, gui::ContextManager::getContext().fontMap.paths[fontId].c_str(), 0, &face);
     FT_Set_Pixel_Sizes(face, 0, BASE_PIXEL_HEIGHT);
 
     auto harfBuzzFont = hb_ft_font_create_referenced(face);
-    auto [inserted, _] = fonts.emplace(fontName, Font{
+    auto [inserted, _] = fonts.emplace(fontId, Font{
         .face = face,
         .harfBuzzFont = harfBuzzFont
     });
@@ -39,12 +40,12 @@ ShapedRun TextShaper::shape(
     std::string_view text,
     size_t byteStart,
     size_t byteLength,
-    const std::string& fontName,
+    uint32_t fontId,
     TextDirection direction,
     uint32_t scriptTag
 ) {
     std::lock_guard lock(mutex);
-    auto& font = getFont(fontName);
+    auto& font = getFont(fontId);
 
     using HarfBuzzBuffer = std::unique_ptr<hb_buffer_t, decltype(&hb_buffer_destroy)>;
     HarfBuzzBuffer buffer{hb_buffer_create(), hb_buffer_destroy};

@@ -59,7 +59,7 @@ public:
         std::string_view text,
         size_t byteStart,
         size_t byteLength,
-        const std::string& font,
+        uint32_t fontId,
         TextDirection direction,
         uint32_t scriptTag
     );
@@ -70,9 +70,9 @@ private:
         hb_font_t* harfBuzzFont{};
     };
 
-    Font& getFont(const std::string& font);
+    Font& getFont(uint32_t fontId);
 
     FT_Library ft{};
-    std::unordered_map<std::string, Font> fonts;
+    std::unordered_map<uint32_t, Font> fonts;
     std::mutex mutex;
 };

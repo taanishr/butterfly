@@ -304,12 +304,3 @@ namespace tree {
         std::optional<std::unordered_map<size_t, SizeResult>&> sizeCache);
 
 }
-
-namespace std {
-    template<>
-    struct hash<tree::ConstraintsKey> {
-        size_t operator()(const tree::ConstraintsKey& key) const noexcept {
-            return key.value;
-        }
-    };
-}

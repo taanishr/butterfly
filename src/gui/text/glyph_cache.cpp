@@ -6,20 +6,12 @@
 //
 
 #include "glyph_cache.hpp"
+#include "gui/context/context_manager.hpp"
 #include <print>
-
-std::size_t GlyphFaceHash::operator()(const FontName& fontName) const
-{
-    std::size_t hv = 0;
-    
-    hash_combine(hv, fontName);
-    
-    return hv;
-}
 
 bool GlyphQuery::operator==(const GlyphQuery& other) const {
     return glyphId == other.glyphId
-        && fontName == other.fontName;
+        && font == other.font;
 }
 
 
@@ -29,7 +21,7 @@ std::size_t GlyphQueryHash::operator()(const GlyphQuery& queryKey) const
     std::size_t hv = 0;
     
     hash_combine(hv, queryKey.glyphId);
-    hash_combine(hv, queryKey.fontName);
+    hash_combine(hv, queryKey.font);
     
     return hv;
 }
@@ -50,23 +42,23 @@ GlyphCache::~GlyphCache() {
 }
 
 const Glyph& GlyphCache::retrieve(const GlyphQuery& glyphQuery) {
-    return GlyphCache::retrieve(glyphQuery.fontName, glyphQuery.glyphId);
+    return GlyphCache::retrieve(glyphQuery.font, glyphQuery.glyphId);
 }
                                   
-FT_Face GlyphCache::getFace(const FontName& font)
+FT_Face GlyphCache::getFace(uint32_t font)
 {
     if (auto found = fontFaces.find(font); found != fontFaces.end()) {
         return found->second;
     }
 
     FT_Face face = nullptr;
-    FT_New_Face(ft, font.c_str(), 0, &face);
+    FT_New_Face(ft, gui::ContextManager::getContext().fontMap.paths[font].c_str(), 0, &face);
     FT_Set_Pixel_Sizes(face, 0, BASE_PIXEL_HEIGHT);
     fontFaces[font] = face;
     return face;
 }
 
-FontMetrics GlyphCache::metrics(const FontName& font, float fontSize) {
+FontMetrics GlyphCache::metrics(uint32_t font, float fontSize) {
     std::unique_lock<std::shared_mutex> lock(cacheMutex);
     FT_Face face = getFace(font);
     const auto& metrics = face->size->metrics;
@@ -82,7 +74,7 @@ FontMetrics GlyphCache::metrics(const FontName& font, float fontSize) {
     };
 }
 
-const Glyph& GlyphCache::retrieve(const FontName& font, uint32_t glyphId)
+const Glyph& GlyphCache::retrieve(uint32_t font, uint32_t glyphId)
 {
     GlyphQuery query{glyphId, font};
 

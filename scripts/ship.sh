@@ -19,7 +19,7 @@ FRAME_HEIGHT=760.0
 
 usage() {
     cat <<EOF
-Usage: scripts/ship.sh [--debug-ui] [--profile] [--asan] [--gpu-validation] [--frame-width N] [--frame-height N] [build|run|buildrun|compare|debug|extensions|xcode|test]
+Usage: scripts/ship.sh [--debug-ui] [--profile] [--asan] [--gpu-validation] [--frame-width N] [--frame-height N] [build|run|buildrun|compare|debug|library|extensions|xcode|test]
 
 Options:
   --debug-ui  Enable the compile-time debug inspector UI
@@ -35,6 +35,7 @@ Commands:
   buildrun    Configure, build, and run the application
   compare     Build and run the GUI with its synchronized browser reference
   debug       Configure and build, then run under lldb
+  library     Build only the library and its GUI process
   extensions  Build only the Swift AppKit/MTK extension libraries
   xcode       Compatibility alias for build
   test        Configure, build, and run the tests
@@ -179,6 +180,10 @@ case "$COMMAND" in
     debug)
         build
         exec lldb "$binary" -o run
+        ;;
+    library)
+        configure
+        cmake --build --preset "$PRESET" --target butterfly-gui
         ;;
     extensions)
         configure

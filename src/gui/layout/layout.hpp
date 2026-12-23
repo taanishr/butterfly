@@ -306,7 +306,7 @@ namespace layout {
         Direction direction{Direction::ltr};
         TextAlign textAlign{TextAlign::Start};
         simd_float4 color{1, 1, 1, 1};
-        std::string font{Arial};
+        uint32_t font{0};
         Size fontSize{Size::pt(24.0f)};
         float lineHeight{1.0f};
         WhiteSpace whiteSpace{WhiteSpace::Normal};

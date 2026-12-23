@@ -2,6 +2,7 @@
 
 #include "gui/rendering/buffer_allocator.hpp"
 #include "gui/rendering/frame_info.hpp"
+#include "gui/text/fonts.hpp"
 #include "gui/text/glyph_cache.hpp"
 #include "gui/layout/layout.hpp"
 #include "gui/rendering/metal_imports.hpp"
@@ -20,6 +21,7 @@ namespace gui {
         MTL::Library* shaderLibrary;
         DrawableBufferAllocator allocator;
         layout::LayoutEngine layoutEngine;
+        FontMap fontMap;
         GlyphCache glyphCache;
         FrameInfo frameInfo;
         DrawableBuffer frameInfoBuffer;

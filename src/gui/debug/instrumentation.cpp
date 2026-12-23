@@ -114,11 +114,6 @@ namespace instrumentation {
         renderOrderReasons = 0;
     }
 
-    void Diagnostics::recordSpeculativeLayoutCache(bool hit) {
-        auto& cache = targetFrame().speculativeLayoutCache;
-        hit ? cache.hits++ : cache.misses++;
-    }
-
     void Diagnostics::recordRenderWork(uint64_t nodes, uint64_t drawCalls, uint64_t atoms) {
         auto& render = targetFrame().render;
         render.nodesEncoded += nodes;

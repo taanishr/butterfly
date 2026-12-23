@@ -4,64 +4,89 @@
 #include "common/overloaded.hpp"
 #include "gui/tree/render_tree.hpp"
 #include <algorithm>
+#include <bit>
+#include <cstdint>
 #include <optional>
 #include <print>
 #include <utility>
 #include <variant>
 
 // hash helpers
-auto hashSize(const SizeState& size, std::size_t& key) -> void {
-    hash_combine(key, size.index());
-    std::visit(Overloaded {
-        [](std::monostate) {},
-        [&](const style::Size& size) { hash_combine(key, size.value); hash_combine(key, size.unit); },
-        [&](float value) { hash_combine(key, value); },
-        [&](SizeError error) { hash_combine(key, error); },
-    }, size);
+
+constexpr size_t HsIdxMonostate = 0;
+constexpr size_t HsIdxSize = 1;
+constexpr size_t HsIdxFloat = 2;
+constexpr size_t HsIdxSizeError = 3;
+auto hashSize(const SizeState& size, std::size_t key) -> std::size_t {
+    std::uint64_t packed = std::uint64_t(size.index()) << 40;
+
+    // this is 2x faster than the varaint check; bc compilers are bad at std::variant visiting
+    // i only fix this here and not elsewhere bc this is called at a way higher frequency
+    switch (size.index()) {
+        case HsIdxMonostate: {
+            break;
+        }
+        case HsIdxSize: {
+            const auto& value = *std::get_if<style::Size>(&size);
+            packed |= std::uint64_t(value.unit) << 32 | std::bit_cast<std::uint32_t>(value.value);
+            break;
+        }
+        case HsIdxFloat: {
+            packed |= std::bit_cast<std::uint32_t>(*std::get_if<float>(&size));
+            break;
+        }
+        case HsIdxSizeError: {
+            packed |= std::uint64_t(*std::get_if<SizeError>(&size));
+            break;
+        }
+    }
+
+    hash_combine(key, packed);
+    return key;
 };
 
-auto hashSizePair(const SizePair& size, std::size_t& key) -> void {
-    hashSize(size.width, key);
-    hashSize(size.height, key);
+auto hashSizePair(const SizePair& size, std::size_t key) -> std::size_t {
+    key = hashSize(size.width, key);
+    return hashSize(size.height, key);
 }
 
-auto hashSizeRequest(const SizeRequest& sizeRequest, std::size_t& key) -> void {
+auto hashSizeRequest(const SizeRequest& sizeRequest, std::size_t key) -> std::size_t {
     hash_combine(key, sizeRequest.position);
 
-    hashSizePair(sizeRequest.specified, key);
-    hashSizePair(sizeRequest.override, key);
-    hashSizePair(sizeRequest.minimum, key);
-    hashSizePair(sizeRequest.maximum, key);
-    hashSizePair(sizeRequest.available, key);
+    key = hashSizePair(sizeRequest.specified, key);
+    key = hashSizePair(sizeRequest.override, key);
+    key = hashSizePair(sizeRequest.minimum, key);
+    key = hashSizePair(sizeRequest.maximum, key);
+    key = hashSizePair(sizeRequest.available, key);
 
     hash_combine(key, sizeRequest.top.has_value());
     if (sizeRequest.top.has_value()) {
-        hashSize(*sizeRequest.top, key);
+        key = hashSize(*sizeRequest.top, key);
     }
 
     hash_combine(key, sizeRequest.right.has_value());
     if (sizeRequest.right.has_value()) {
-        hashSize(*sizeRequest.right, key);
+        key = hashSize(*sizeRequest.right, key);
     }
 
     hash_combine(key, sizeRequest.bottom.has_value());
     if (sizeRequest.bottom.has_value()) {
-        hashSize(*sizeRequest.bottom, key);
+        key = hashSize(*sizeRequest.bottom, key);
     }
 
     hash_combine(key, sizeRequest.left.has_value());
     if (sizeRequest.left.has_value()) {
-        hashSize(*sizeRequest.left, key);
+        key = hashSize(*sizeRequest.left, key);
     }
 
-    hashSize(sizeRequest.paddingTop, key);
-    hashSize(sizeRequest.paddingRight, key);
-    hashSize(sizeRequest.paddingBottom, key);
-    hashSize(sizeRequest.paddingLeft, key);
-    hashSize(sizeRequest.borderTop, key);
-    hashSize(sizeRequest.borderRight, key);
-    hashSize(sizeRequest.borderBottom, key);
-    hashSize(sizeRequest.borderLeft, key);
+    key = hashSize(sizeRequest.paddingTop, key);
+    key = hashSize(sizeRequest.paddingRight, key);
+    key = hashSize(sizeRequest.paddingBottom, key);
+    key = hashSize(sizeRequest.paddingLeft, key);
+    key = hashSize(sizeRequest.borderTop, key);
+    key = hashSize(sizeRequest.borderRight, key);
+    key = hashSize(sizeRequest.borderBottom, key);
+    key = hashSize(sizeRequest.borderLeft, key);
 
     hash_combine(key, sizeRequest.margins.top);
     hash_combine(key, sizeRequest.margins.right);
@@ -89,6 +114,7 @@ auto hashSizeRequest(const SizeRequest& sizeRequest, std::size_t& key) -> void {
 
     hash_combine(key, sizeRequest.resolvingIntrinsicWidth);
     hash_combine(key, sizeRequest.resolvingIntrinsicHeight);
+    return key;
 }
 
 // circular problem:
@@ -1064,7 +1090,7 @@ auto evaluateSize(
 
     size_t sizeKey = 0;
     hash_combine(sizeKey, node);
-    hashSizeRequest(req, sizeKey);
+    sizeKey = hashSizeRequest(req, sizeKey);
 
     if (sizeCache) {
         auto it = sizeCache->find(sizeKey);

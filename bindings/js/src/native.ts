@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { EventType, type KeyboardPayload, type MousePayload, type ScrollPayload, type Size } from "./types.js";
 
-const library = koffi.load(fileURLToPath(new URL("../../../build/release/libbutterfly.dylib", import.meta.url)));
+const build = process.env.BUTTERFLY_DEBUG_UI === "1" ? "inspector" : "release";
+const library = koffi.load(fileURLToPath(new URL(`../../../build/${build}/libbutterfly.dylib`, import.meta.url)));
 
 export enum NodeTag {
     Known,

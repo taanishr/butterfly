@@ -8,7 +8,8 @@
   },
   "scripts": {
     "build": "tsc",
-    "settings": "tsc && tsc -p examples && node dist/examples/settings.js"
+    "settings": "tsc && tsc -p examples && node dist/examples/settings.js",
+    "trading": "tsc && tsc -p examples && NODE_ENV=production node dist/examples/trading/app.js"
   },
   "dependencies": {
     "koffi": "^3.5.1",
