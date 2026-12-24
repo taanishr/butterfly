@@ -809,27 +809,27 @@ namespace tree {
                 break;
             }
             case Property::AnimateWidth: {
-                node.animations[animation::Animatable::Width].reset();
+                node.animations.reset(animation::Animatable::Width);
                 break;
             }
             case Property::AnimateHeight: {
-                node.animations[animation::Animatable::Height].reset();
+                node.animations.reset(animation::Animatable::Height);
                 break;
             }
             case Property::AnimateTranslate: {
-                node.animations[animation::Animatable::Translate].reset();
+                node.animations.reset(animation::Animatable::Translate);
                 break;
             }
             case Property::AnimateOpacity: {
-                node.animations[animation::Animatable::Opacity].reset();
+                node.animations.reset(animation::Animatable::Opacity);
                 break;
             }
             case Property::AnimateBackgroundColor: {
-                node.animations[animation::Animatable::BackgroundColor].reset();
+                node.animations.reset(animation::Animatable::BackgroundColor);
                 break;
             }
             case Property::AnimateColor: {
-                node.animations[animation::Animatable::Color].reset();
+                node.animations.reset(animation::Animatable::Color);
                 break;
             }
             case Property::ComputedX:

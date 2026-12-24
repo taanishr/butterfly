@@ -4,7 +4,6 @@
 #include "animation.hpp"
 #include "common/events.hpp"
 #include "gui/text/text_bidi.hpp"
-#include <array>
 #include <expected>
 #include <unordered_set>
 
@@ -221,7 +220,7 @@ namespace tree {
         simd_float2 scrollContentSize {0.0f, 0.0f};
         simd_float2 scrollViewportSize {0.0f, 0.0f};
         SharedDescriptor shared;
-        std::array<std::optional<animation::AnimationState>, animation::Animatable::Count> animations;
+        animation::NodeAnimations animations;
         std::optional<Display> computedDisplay;
         layout::InheritedProperties inheritedProperties{};
         DirtyBits dirtySelf{~DirtyBits::None};

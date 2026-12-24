@@ -3,7 +3,9 @@
 #include "common/size.hpp"
 #include <simd/simd.h>
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <variant>
 
@@ -32,6 +34,51 @@ namespace animation {
         std::variant<style::Size, float, simd_float2, simd_float4> initial;
     };
 
+    struct NodeAnimations {
+        NodeAnimations() = default;
+        NodeAnimations(NodeAnimations&&) noexcept = default;
+        NodeAnimations& operator=(NodeAnimations&&) noexcept = default;
+
+        NodeAnimations(const NodeAnimations& other) {
+            *this = other;
+        }
+
+        NodeAnimations& operator=(const NodeAnimations& other) {
+            states = other.states
+                ? std::make_unique<std::array<std::optional<AnimationState>, Animatable::Count>>(*other.states)
+                : nullptr;
+            return *this;
+        }
+
+        std::optional<const AnimationState&> operator[](size_t animatable) const {
+            if (!states || !(*states)[animatable]) {
+                return std::nullopt;
+            }
+            return *(*states)[animatable];
+        }
+
+        void set(size_t animatable, const AnimationState& state) {
+            if (!states) {
+                states = std::make_unique<std::array<std::optional<AnimationState>, Animatable::Count>>();
+            }
+            (*states)[animatable] = state;
+        }
+
+        void reset(size_t animatable) {
+            if (!states) {
+                return;
+            }
+
+            (*states)[animatable].reset();
+            if (std::ranges::none_of(*states, [](const auto& state) { return state.has_value(); })) {
+                states.reset();
+            }
+        }
+
+    private:
+        std::unique_ptr<std::array<std::optional<AnimationState>, Animatable::Count>> states;
+    };
+
     struct AnimationManager {
         double now{0.0};
 
@@ -43,7 +90,7 @@ namespace animation {
             return now < state.end;
         }
 
-        style::Size width(const std::optional<AnimationState>& state, const style::Size& target) const {
+        style::Size width(std::optional<const AnimationState&> state, const style::Size& target) const {
             if (!state) {
                 return target;
             }
@@ -74,7 +121,7 @@ namespace animation {
             return target;
         }
 
-        style::Size height(const std::optional<AnimationState>& state, const style::Size& target) const {
+        style::Size height(std::optional<const AnimationState&> state, const style::Size& target) const {
             if (!state) {
                 return target;
             }
@@ -105,7 +152,7 @@ namespace animation {
             return target;
         }
 
-        simd_float3x3 transform(const std::optional<AnimationState>& state, simd_float3x3 target) const {
+        simd_float3x3 transform(std::optional<const AnimationState&> state, simd_float3x3 target) const {
             if (!state) {
                 return target;
             }
@@ -117,7 +164,7 @@ namespace animation {
             return target;
         }
 
-        float opacity(const std::optional<AnimationState>& state, float target) const {
+        float opacity(std::optional<const AnimationState&> state, float target) const {
             if (!state) {
                 return target;
             }
@@ -126,7 +173,7 @@ namespace animation {
             return initial + (target - initial) * progress(*state);
         }
 
-        simd_float4 color(const std::optional<AnimationState>& state, simd_float4 target) const {
+        simd_float4 color(std::optional<const AnimationState&> state, simd_float4 target) const {
             if (!state) {
                 return target;
             }

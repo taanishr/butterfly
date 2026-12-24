@@ -523,13 +523,12 @@ namespace tree {
     template <>
     inline void apply<Property::AnimateWidth>(RenderTree& tree, TreeNode& node, Size target, double duration, animation::Easing easing, std::optional<Size> from) {
         auto& manager = tree.animationManager;
-        auto& slot = node.animations[animation::Animatable::Width];
-        Size initial = from.value_or(manager.width(slot, node.shared.width));
+        Size initial = from.value_or(manager.width(node.animations[animation::Animatable::Width], node.shared.width));
 
         if (initial.unit == target.unit) {
-            slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
+            node.animations.set(animation::Animatable::Width, {manager.now, manager.now + duration, easing, initial});
         } else {
-            slot.reset();
+            node.animations.reset(animation::Animatable::Width);
         }
 
         apply<Property::Width>(tree, node, target);
@@ -538,13 +537,12 @@ namespace tree {
     template <>
     inline void apply<Property::AnimateHeight>(RenderTree& tree, TreeNode& node, Size target, double duration, animation::Easing easing, std::optional<Size> from) {
         auto& manager = tree.animationManager;
-        auto& slot = node.animations[animation::Animatable::Height];
-        Size initial = from.value_or(manager.height(slot, node.shared.height));
+        Size initial = from.value_or(manager.height(node.animations[animation::Animatable::Height], node.shared.height));
 
         if (initial.unit == target.unit) {
-            slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
+            node.animations.set(animation::Animatable::Height, {manager.now, manager.now + duration, easing, initial});
         } else {
-            slot.reset();
+            node.animations.reset(animation::Animatable::Height);
         }
 
         apply<Property::Height>(tree, node, target);
@@ -553,10 +551,9 @@ namespace tree {
     template <>
     inline void apply<Property::AnimateTranslate>(RenderTree& tree, TreeNode& node, simd_float2 target, double duration, animation::Easing easing, std::optional<simd_float2> from) {
         auto& manager = tree.animationManager;
-        auto& slot = node.animations[animation::Animatable::Translate];
-        simd_float2 initial = from.value_or(manager.transform(slot, node.getTransform()).columns[2].xy);
+        simd_float2 initial = from.value_or(manager.transform(node.animations[animation::Animatable::Translate], node.getTransform()).columns[2].xy);
 
-        slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
+        node.animations.set(animation::Animatable::Translate, {manager.now, manager.now + duration, easing, initial});
 
         apply<Property::Translate>(tree, node, target);
     }
@@ -564,10 +561,9 @@ namespace tree {
     template <>
     inline void apply<Property::AnimateOpacity>(RenderTree& tree, TreeNode& node, float target, double duration, animation::Easing easing, std::optional<float> from) {
         auto& manager = tree.animationManager;
-        auto& slot = node.animations[animation::Animatable::Opacity];
-        float initial = from.value_or(manager.opacity(slot, node.shared.opacity));
+        float initial = from.value_or(manager.opacity(node.animations[animation::Animatable::Opacity], node.shared.opacity));
 
-        slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
+        node.animations.set(animation::Animatable::Opacity, {manager.now, manager.now + duration, easing, initial});
 
         apply<Property::Opacity>(tree, node, target);
     }
@@ -575,10 +571,9 @@ namespace tree {
     template <>
     inline void apply<Property::AnimateBackgroundColor>(RenderTree& tree, TreeNode& node, simd_float4 target, double duration, animation::Easing easing, std::optional<simd_float4> from) {
         auto& manager = tree.animationManager;
-        auto& slot = node.animations[animation::Animatable::BackgroundColor];
-        simd_float4 initial = from.value_or(manager.color(slot, node.shared.backgroundColor));
+        simd_float4 initial = from.value_or(manager.color(node.animations[animation::Animatable::BackgroundColor], node.shared.backgroundColor));
 
-        slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
+        node.animations.set(animation::Animatable::BackgroundColor, {manager.now, manager.now + duration, easing, initial});
 
         apply<Property::BackgroundColor>(tree, node, target);
     }
@@ -586,10 +581,9 @@ namespace tree {
     template <>
     inline void apply<Property::AnimateColor>(RenderTree& tree, TreeNode& node, simd_float4 target, double duration, animation::Easing easing, std::optional<simd_float4> from) {
         auto& manager = tree.animationManager;
-        auto& slot = node.animations[animation::Animatable::Color];
-        simd_float4 initial = from.value_or(manager.color(slot, node.getColor()));
+        simd_float4 initial = from.value_or(manager.color(node.animations[animation::Animatable::Color], node.getColor()));
 
-        slot = animation::AnimationState{manager.now, manager.now + duration, easing, initial};
+        node.animations.set(animation::Animatable::Color, {manager.now, manager.now + duration, easing, initial});
 
         apply<Property::Color>(tree, node, std::optional<simd_float4>{target});
     }

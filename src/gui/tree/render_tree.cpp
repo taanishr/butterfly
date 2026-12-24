@@ -176,11 +176,11 @@ namespace tree {
 
         DirtyBits sticky = DirtyBits::None;
         for (size_t i = 0; i < animation::Animatable::Count; ++i) {
-            auto& state = node->animations[i];
+            auto state = node->animations[i];
             if (state) {
                 sticky |= animationDirtyBits(i);
                 if (!animationManager.nextAnimationStickyState(*state)) {
-                    state.reset();
+                    node->animations.reset(i);
                 }
             }
         }
