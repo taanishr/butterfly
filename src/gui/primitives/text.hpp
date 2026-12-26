@@ -416,12 +416,8 @@ namespace elements {
             std::vector<int> metadata;
             allAtomPoints.reserve(shared.text->size() * 4);
 
-            bool collapseWhitespace =
-                constraints.inheritedProperties.whiteSpace == WhiteSpace::Normal ||
-                constraints.inheritedProperties.whiteSpace == WhiteSpace::NoWrap;
-            bool preserveLineFeeds =
-                constraints.inheritedProperties.whiteSpace == WhiteSpace::Pre ||
-                constraints.inheritedProperties.whiteSpace == WhiteSpace::PreWrap;
+            bool collapseWhitespace = constraints.inheritedProperties.whiteSpace == WhiteSpace::Normal || constraints.inheritedProperties.whiteSpace == WhiteSpace::NoWrap;
+            bool preserveLineFeeds = constraints.inheritedProperties.whiteSpace == WhiteSpace::Pre || constraints.inheritedProperties.whiteSpace == WhiteSpace::PreWrap;
 
             fragment.fragmentStorage.shapedRun = appendTextAtoms(
                 *shared.text,
