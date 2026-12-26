@@ -581,7 +581,8 @@ namespace tree {
 
         for (auto& child : node->children) {
             auto display = child->shared.display;
-            if (blockifyingParent && !child->shared.text && display == Display::Inline) {
+            bool childOutOfFlow = child->shared.position == Position::Absolute || child->shared.position == Position::Fixed;
+            if ((blockifyingParent || childOutOfFlow) && !child->shared.text && display == Display::Inline) {
                 display = Display::Block;
             }
 

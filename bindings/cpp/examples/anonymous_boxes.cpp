@@ -85,6 +85,25 @@ void index() {
         bf_insert(gui::currentRuntime->connection, insertPosition.node->id, text("hello ").node->id);
     });
 
+    auto absoluteSpanRow = row().display(Display::Block).position(Position::Relative).width(S::px(360));
+    auto absoluteSpan = span()
+        .backgroundColor(itemColor)
+        .position(Position::Absolute)
+        .left(S::px(200))
+        .top(S::px(4))
+        .width(S::px(100));
+    absoluteSpanRow.addEventListener(EventType::MouseDown, [absoluteSpan, isStatic = false](auto&, Event&) mutable {
+        isStatic = !isStatic;
+        absoluteSpan.position(isStatic ? Position::Static : Position::Absolute);
+    });
+
+    auto blocksRow = row().display(Display::Block);
+    auto toggledBlock = div(S::px(24), S::px(24), simd_float4{0.96, 0.30, 0.46, 1.0});
+    blocksRow.addEventListener(EventType::MouseDown, [toggledBlock, isVisible = true](auto&, Event&) mutable {
+        isVisible = !isVisible;
+        toggledBlock.display(isVisible ? Display::Block : Display::None);
+    });
+
     div(S::percent(1.0), S::percent(1.0), simd_float4{0.06, 0.07, 0.09, 1.0})
         .overflow(gui::Overflow::Scroll)
     (div()
@@ -154,7 +173,13 @@ void index() {
         absoluteRow(text("before "), absoluteItem, text("after")),
 
         label("CLICK TO INSERT \"hello \" BEFORE \"world\" — SAME LINE, ABOVE THE DIV"),
-        insertRow(insertPosition, div(S::px(24), S::px(24), itemColor))
+        insertRow(insertPosition, div(S::px(24), S::px(24), itemColor)),
+
+        label("BLOCK: ABSPOS SPAN — 100PX WIDE AT LEFT 200, CLICK TO MAKE IT STATIC: BACK IN THE LINE"),
+        absoluteSpanRow(text("before "), absoluteSpan(text("span")), text(" after")),
+
+        label("BLOCK: TWO DIVS, NO TEXT — CLICK TO HIDE / SHOW THE PINK ONE"),
+        blocksRow(div(S::px(24), S::px(24), itemColor), toggledBlock)
     ));
 }
 
