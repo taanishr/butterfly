@@ -163,13 +163,7 @@ namespace elements {
             lastGlyphsBufferOffset{0},
             glyphBuffer{ctx.allocator.allocate(4096)},
             ctx{ctx}
-        {
-            // FT_Init_FreeType(&(this->ft));
-            // FT_Done_FreeType(ft);
-            
-            // glyphCache = GlyphCache{this->ft};
-        }
-        
+        {}
         void buildPipeline(MTL::RenderPipelineState*& pipeline) {
             MTL::RenderPipelineDescriptor* renderPipelineDescriptor = MTL::RenderPipelineDescriptor::alloc()->init();
         

@@ -544,6 +544,12 @@ namespace tree {
             return {};
         }
 
+        // if the bidi input changes (correctly computed),
+        // then we need to redo atomization
+        if (node->textBidiInput != constraints.textBidiInput) {
+            node->dirtySelf |= DirtyBits::Atomize;
+        }
+
         node->textBidiInput = constraints.textBidiInput;
         constraints.inheritedProperties.font = node->inheritedProperties.font;
         constraints.inheritedProperties.fontSize = node->inheritedProperties.fontSize;

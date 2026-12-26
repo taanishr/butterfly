@@ -16,6 +16,7 @@ namespace bidi {
         uint32_t scriptTag{};
 
         bool isRtl() const { return (level & 1u) != 0; }
+        bool operator==(const TextShapingRun&) const = default;
     };
 
     class TextBidiContext {
@@ -51,5 +52,8 @@ namespace bidi {
         size_t paragraphByteStart{};
         size_t byteLength{};
         std::vector<TextShapingRun> runs;
+        bool operator==(const TextBidiInput& other) const { 
+            return runs == other.runs;
+        }
     };
 }
