@@ -59,6 +59,7 @@ namespace tree {
 
         moved->parent = parent;
         parent->children.push_back(std::move(moved));
+        tree.markSubtreeDirty(child, DirtyBits::Atomize);
         tree.markDirty(parent, layoutDirtyBits() | DirtyBits::PaintOrder | DirtyBits::Fixup);
     }
 
@@ -82,6 +83,7 @@ namespace tree {
         auto it = std::ranges::find(immediateParent->children, position, &std::unique_ptr<TreeNode>::get);
         moved->parent = immediateParent;
         immediateParent->children.insert(it, std::move(moved));
+        tree.markSubtreeDirty(child, DirtyBits::Atomize);
         tree.markDirty(logicalParent, layoutDirtyBits() | DirtyBits::PaintOrder | DirtyBits::Fixup);
     }
 

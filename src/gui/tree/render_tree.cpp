@@ -1,6 +1,5 @@
 #include "render_tree.hpp"
 #include "gui/context/context_manager.hpp"
-#include "common/hash_combine.hpp"
 #include "gui/server/interpreter.hpp"
 #include "gui/layout/layout.hpp"
 #include "gui/layout/sizing.hpp"
@@ -86,7 +85,7 @@ namespace tree {
         }
 
         DirtyBits selfBits = bits;
-        if (hasDirty(bits, DirtyBits::Measure | DirtyBits::Atomize | DirtyBits::Layout)) {
+        if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout)) {
             selfBits |= DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
         }
         if (hasDirty(bits, DirtyBits::PostLayout)) {
@@ -123,7 +122,7 @@ namespace tree {
             markSubtreeDirty(node, selfBits & (DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize));
         }
 
-        if (hasDirty(bits, DirtyBits::Measure | DirtyBits::Atomize | DirtyBits::Layout)) {
+        if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout)) {
             DirtyBits ancestorBits = DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
             for (auto* ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
                 ancestor->dirtySelf |= ancestorBits;
@@ -153,7 +152,7 @@ namespace tree {
         switch (animatable) {
             case animation::Animatable::Width:
             case animation::Animatable::Height:
-                return DirtyBits::Measure | DirtyBits::Atomize | DirtyBits::Layout |
+                return DirtyBits::Atomize | DirtyBits::Layout |
                     DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
             case animation::Animatable::Translate:
                 return DirtyBits::PostLayout | DirtyBits::Finalize;
@@ -179,6 +178,9 @@ namespace tree {
             auto state = node->animations[i];
             if (state) {
                 sticky |= animationDirtyBits(i);
+                if (i == animation::Animatable::Color) {
+                    markSubtreeDirty(node, DirtyBits::Finalize);
+                }
                 if (!animationManager.nextAnimationStickyState(*state)) {
                     node->animations.reset(i);
                 }
@@ -193,99 +195,6 @@ namespace tree {
     bool RenderTree::subtreeHasDirty(TreeNode* node, DirtyBits bits) const {
         if (!node) return false;
         return hasDirty(node->dirtySelf | node->dirtySubtree, bits);
-    }
-
-    ConstraintsKey RenderTree::makeConstraintsKey(const Constraints& constraints) const {
-        std::size_t hash = 0;
-        hash_combine(hash, constraints.origin.x);
-        hash_combine(hash, constraints.origin.y);
-        hash_combine(hash, constraints.cursor.x);
-        hash_combine(hash, constraints.cursor.y);
-        hash = hashSize(constraints.availableWidth, hash);
-        hash = hashSize(constraints.availableHeight, hash);
-        hash_combine(hash, static_cast<int>(constraints.inheritedProperties.direction));
-        hash_combine(hash, static_cast<int>(constraints.inheritedProperties.textAlign));
-        hash_combine(hash, constraints.inheritedProperties.color.x);
-        hash_combine(hash, constraints.inheritedProperties.color.y);
-        hash_combine(hash, constraints.inheritedProperties.color.z);
-        hash_combine(hash, constraints.inheritedProperties.color.w);
-        hash_combine(hash, constraints.frameInfo.width);
-        hash_combine(hash, constraints.frameInfo.height);
-        hash_combine(hash, constraints.frameInfo.scale);
-        hash_combine(hash, constraints.containingBlock.origin.x);
-        hash_combine(hash, constraints.containingBlock.origin.y);
-        hash = hashSize(constraints.containingBlock.width, hash);
-        hash = hashSize(constraints.containingBlock.height, hash);
-        hash_combine(hash, constraints.absoluteContainingBlock.origin.x);
-        hash_combine(hash, constraints.absoluteContainingBlock.origin.y);
-        hash = hashSize(constraints.absoluteContainingBlock.width, hash);
-        hash = hashSize(constraints.absoluteContainingBlock.height, hash);
-        hash_combine(hash, constraints.fixedContainingBlock.origin.x);
-        hash_combine(hash, constraints.fixedContainingBlock.origin.y);
-        hash = hashSize(constraints.fixedContainingBlock.width, hash);
-        hash = hashSize(constraints.fixedContainingBlock.height, hash);
-        hash_combine(hash, constraints.scrollport.origin.x);
-        hash_combine(hash, constraints.scrollport.origin.y);
-        hash = hashSize(constraints.scrollport.width, hash);
-        hash = hashSize(constraints.scrollport.height, hash);
-        hash_combine(hash, static_cast<int>(constraints.edgeIntent.edgeDisplayMode));
-        hash_combine(hash, constraints.edgeIntent.intent);
-        hash_combine(hash, constraints.edgeIntent.collapsable);
-        hash_combine(hash, constraints.prevInlineHeight);
-        auto hashOptionalSize = [&](const std::optional<Size>& size) {
-            hash_combine(hash, size.has_value());
-            if (size.has_value()) {
-                hash_combine(hash, size->value);
-                hash_combine(hash, static_cast<int>(size->unit));
-            }
-        };
-        hashOptionalSize(constraints.replacedAttributes.marginTop);
-        hashOptionalSize(constraints.replacedAttributes.marginBottom);
-
-        hash_combine(hash, constraints.inheritedProperties.font);
-        hash_combine(hash, constraints.inheritedProperties.fontSize.value);
-        hash_combine(hash, static_cast<int>(constraints.inheritedProperties.fontSize.unit));
-        hash_combine(hash, constraints.inheritedProperties.lineHeight);
-        hash_combine(hash, static_cast<int>(constraints.inheritedProperties.whiteSpace));
-        hash_combine(hash, static_cast<int>(constraints.inheritedProperties.wordBreak));
-        
-        hash_combine(hash, constraints.textOverflow.has_value());
-        if (constraints.textOverflow.has_value()) {
-            hash_combine(hash, static_cast<int>(constraints.textOverflow->mode));
-            for (unsigned char byte : constraints.textOverflow->ending) {
-                hash_combine(hash, byte);
-            }
-        }
-
-        for (auto& clip : constraints.clipUniforms) {
-            hash_combine(hash, clip.rectCenter.x);
-            hash_combine(hash, clip.rectCenter.y);
-            hash_combine(hash, clip.halfExtent.x);
-            hash_combine(hash, clip.halfExtent.y);
-            hash_combine(hash, clip.cornerRadius.topLeft.x);
-            hash_combine(hash, clip.cornerRadius.topLeft.y);
-            hash_combine(hash, clip.cornerRadius.topRight.x);
-            hash_combine(hash, clip.cornerRadius.topRight.y);
-            hash_combine(hash, clip.cornerRadius.bottomRight.x);
-            hash_combine(hash, clip.cornerRadius.bottomRight.y);
-            hash_combine(hash, clip.cornerRadius.bottomLeft.x);
-            hash_combine(hash, clip.cornerRadius.bottomLeft.y);
-        }
-
-        return ConstraintsKey{.value = hash};
-    }
-
-    instrumentation::RecomputeReason RenderTree::recomputeReason(
-        TreeNode* node,
-        DirtyBits bit,
-        const ConstraintsKey& incomingKey
-    ) const {
-        using instrumentation::RecomputeReason;
-
-        if (hasDirty(node->dirtySelf, bit)) return RecomputeReason::Dirty;
-        if (!node->constraintsKey.has_value()) return RecomputeReason::MissingConstraintsKey;
-        if (*node->constraintsKey != incomingKey) return RecomputeReason::ConstraintsChanged;
-        return RecomputeReason::None;
     }
 
     const std::vector<TreeNode*>& RenderTree::sortedRenderOrder() {
@@ -557,14 +466,11 @@ namespace tree {
         constraints.inheritedProperties.whiteSpace = node->inheritedProperties.whiteSpace;
         constraints.inheritedProperties.wordBreak = node->inheritedProperties.wordBreak;
 
-        auto key = makeConstraintsKey(constraints);
-        auto reason = recomputeReason(node, DirtyBits::Atomize, key);
-        if (reason != instrumentation::RecomputeReason::None) {
-            instrumentation::recordRecompute(node->id, instrumentation::Phase::Atomize, reason);
+        if (hasDirty(node->dirtySelf, DirtyBits::Atomize)) {
+            instrumentation::recordRecompute(node->id, instrumentation::Phase::Atomize, instrumentation::RecomputeReason::Dirty);
             auto& shared = node->shared;
             auto atomized = node->element->atomize(constraints, shared);
             node->atomized = atomized;
-            node->constraintsKey = key;
             node->dirtySelf |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
         }
 
@@ -612,7 +518,7 @@ namespace tree {
     }
 
     constexpr DirtyBits structureDirtyBits() {
-        return DirtyBits::Measure | DirtyBits::Atomize | DirtyBits::Layout |
+        return DirtyBits::Atomize | DirtyBits::Layout |
             DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
     }
 
@@ -939,10 +845,6 @@ namespace tree {
         constraints.inheritedProperties.fontSize = node->inheritedProperties.fontSize;
         constraints.inheritedProperties.lineHeight = node->inheritedProperties.lineHeight;
 
-        if (mutate) {
-            node->constraintsKey = makeConstraintsKey(constraints);
-        }
-
         auto& atomized = *node->atomized;
         auto& prelayout = *node->preLayout;
 
@@ -1174,12 +1076,10 @@ namespace tree {
         constraints.inheritedProperties.whiteSpace = node->inheritedProperties.whiteSpace;
         constraints.inheritedProperties.wordBreak = node->inheritedProperties.wordBreak;
 
-        auto key = makeConstraintsKey(constraints);
-        auto reason = recomputeReason(node, DirtyBits::PostLayout, key);
-        if (reason == instrumentation::RecomputeReason::None) {
+        if (!hasDirty(node->dirtySelf, DirtyBits::PostLayout)) {
             return;
         }
-        instrumentation::recordRecompute(node->id, instrumentation::Phase::PostLayout, reason);
+        instrumentation::recordRecompute(node->id, instrumentation::Phase::PostLayout, instrumentation::RecomputeReason::Dirty);
 
         auto& result = *node->layout;
         const auto& paddingBoxSize = result.sizeResult.paddingBoxSize;
@@ -1599,7 +1499,6 @@ namespace tree {
             }
         }, result.layout);
 
-        node->constraintsKey = key;
         node->dirtySelf |= DirtyBits::Place | DirtyBits::Finalize;
     }
     
@@ -1608,16 +1507,13 @@ namespace tree {
             return;
         }
 
-        auto key = makeConstraintsKey(constraints);
-        auto reason = recomputeReason(node, DirtyBits::Place, key);
-        if (reason != instrumentation::RecomputeReason::None) {
-            instrumentation::recordRecompute(node->id, instrumentation::Phase::Place, reason);
+        if (hasDirty(node->dirtySelf, DirtyBits::Place)) {
+            instrumentation::recordRecompute(node->id, instrumentation::Phase::Place, instrumentation::RecomputeReason::Dirty);
             auto& atomized = *node->atomized;
             auto& layout = node->layout->layout;
 
             auto placed = node->element->place(constraints, node->shared, atomized, layout);
             node->placed = placed;
-            node->constraintsKey = key;
             node->dirtySelf |= DirtyBits::Finalize;
         }
 
@@ -1642,10 +1538,8 @@ namespace tree {
             node->shared.color.value_or(constraints.inheritedProperties.color)
         );
 
-        auto key = makeConstraintsKey(constraints);
-        auto reason = recomputeReason(node, DirtyBits::Finalize, key);
-        if (reason != instrumentation::RecomputeReason::None) {
-            instrumentation::recordRecompute(node->id, instrumentation::Phase::Finalize, reason);
+        if (hasDirty(node->dirtySelf, DirtyBits::Finalize)) {
+            instrumentation::recordRecompute(node->id, instrumentation::Phase::Finalize, instrumentation::RecomputeReason::Dirty);
             auto& atomized = *node->atomized;
             auto& layout = *node->layout;
             auto& placed = *node->placed;
@@ -1656,7 +1550,6 @@ namespace tree {
             finalizedConstraints.inheritedProperties.color = node->effectiveColor;
             auto finalized = node->element->finalize(finalizedConstraints, node->shared, atomized, layout, placed);
             node->finalized = finalized;
-            node->constraintsKey = key;
         }
 
         Constraints childConstraints = constraints;

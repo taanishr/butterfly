@@ -76,8 +76,6 @@ namespace Inspector {
             switch (reason) {
                 case RecomputeReason::None: return "cached";
                 case RecomputeReason::Dirty: return "dirty";
-                case RecomputeReason::MissingConstraintsKey: return "no key";
-                case RecomputeReason::ConstraintsChanged: return "constraints";
                 case RecomputeReason::AncestorRecomputed: return "ancestor";
             }
         }

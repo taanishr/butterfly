@@ -36,8 +36,6 @@ namespace instrumentation {
     enum class RecomputeReason : uint8_t {
         None,
         Dirty,
-        MissingConstraintsKey,
-        ConstraintsChanged,
         AncestorRecomputed
     };
 

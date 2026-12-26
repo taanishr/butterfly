@@ -45,6 +45,7 @@ namespace tree {
             DirtyBits bits,
             std::source_location source = std::source_location::current()
         );
+        void markSubtreeDirty(TreeNode* node, DirtyBits bits);
 
         void removeNode(TreeNode* node, std::source_location source = std::source_location::current());
 
@@ -89,13 +90,6 @@ namespace tree {
         SnapshotChannel snapshotChannel;
     private:
         bool isFrameInfoChanged(const FrameInfo& frameInfo) const;
-        ConstraintsKey makeConstraintsKey(const Constraints& constraints) const;
-        instrumentation::RecomputeReason recomputeReason(
-            TreeNode* node,
-            DirtyBits bit,
-            const ConstraintsKey& incomingKey
-        ) const;
-        void markSubtreeDirty(TreeNode* node, DirtyBits bits);
         void clearDirty(TreeNode* node);
         bool subtreeHasDirty(TreeNode* node, DirtyBits bits) const;
         const std::vector<TreeNode*>& sortedRenderOrder();

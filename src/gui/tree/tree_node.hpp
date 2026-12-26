@@ -43,14 +43,13 @@ namespace tree {
 
     enum class DirtyBits : uint32_t {
         None = 0,
-        Measure = 1 << 0,
-        Atomize = 1 << 1,
-        Layout = 1 << 2,
-        PostLayout = 1 << 3,
-        Place = 1 << 4,
-        Finalize = 1 << 5,
-        PaintOrder = 1 << 6,
-        Fixup = 1 << 7,
+        Atomize = 1 << 0,
+        Layout = 1 << 1,
+        PostLayout = 1 << 2,
+        Place = 1 << 3,
+        Finalize = 1 << 4,
+        PaintOrder = 1 << 5,
+        Fixup = 1 << 6,
     };
 
     constexpr DirtyBits operator|(DirtyBits a, DirtyBits b) {
@@ -80,12 +79,12 @@ namespace tree {
     }
 
     constexpr DirtyBits allPhaseDirtyBits() {
-        return DirtyBits::Measure | DirtyBits::Atomize | DirtyBits::Layout |
+        return DirtyBits::Atomize | DirtyBits::Layout |
             DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
     }
 
     constexpr DirtyBits layoutDirtyBits() {
-        return DirtyBits::Measure | DirtyBits::Atomize | DirtyBits::Layout |
+        return DirtyBits::Atomize | DirtyBits::Layout |
             DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
     }
 
@@ -93,14 +92,6 @@ namespace tree {
         return DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::PostLayout |
             DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
     }
-
-    struct ConstraintsKey {
-        std::size_t value{};
-
-        bool operator==(const ConstraintsKey& other) const {
-            return value == other.value;
-        }
-    };
 
     struct CollapsedChain {
         ChainID id;
@@ -226,7 +217,6 @@ namespace tree {
         layout::InheritedProperties inheritedProperties{};
         DirtyBits dirtySelf{~DirtyBits::None};
         DirtyBits dirtySubtree{~DirtyBits::None};
-        std::optional<ConstraintsKey> constraintsKey;
 
         simd_float3x3 transform {matrix_identity_float3x3};
         simd_float3x3 inverseTransform {matrix_identity_float3x3};

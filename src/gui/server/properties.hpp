@@ -88,6 +88,7 @@ namespace tree {
         auto* immediateParent = node.parent;
         auto* logicalParent = immediateParent && immediateParent->metadata.anonymous ? immediateParent->parent : immediateParent;
         tree.markDirty(&node, layoutDirtyBits() | DirtyBits::PaintOrder | DirtyBits::Fixup);
+        tree.markSubtreeDirty(&node, DirtyBits::Atomize);
         tree.markDirty(logicalParent, layoutDirtyBits() | DirtyBits::Fixup);
     }
 
@@ -482,18 +483,21 @@ namespace tree {
     inline void apply<Property::Color>(RenderTree& tree, TreeNode& node, std::optional<simd_float4> color) {
         node.shared.color = color;
         tree.markDirty(&node, DirtyBits::Finalize);
+        tree.markSubtreeDirty(&node, DirtyBits::Finalize);
     }
 
     template <>
     inline void apply<Property::Font>(RenderTree& tree, TreeNode& node, std::optional<std::string> font) {
         node.shared.font = std::move(font);
         tree.markDirty(&node, textDirtyBits());
+        tree.markSubtreeDirty(&node, DirtyBits::Atomize);
     }
 
     template <>
     inline void apply<Property::FontSize>(RenderTree& tree, TreeNode& node, std::optional<Size> fontSize) {
         node.shared.fontSize = fontSize;
         tree.markDirty(&node, textDirtyBits());
+        tree.markSubtreeDirty(&node, DirtyBits::Atomize);
     }
 
     template <>
@@ -506,6 +510,7 @@ namespace tree {
     inline void apply<Property::WhiteSpace>(RenderTree& tree, TreeNode& node, std::optional<style::WhiteSpace> whiteSpace) {
         node.shared.whiteSpace = whiteSpace;
         tree.markDirty(&node, textDirtyBits());
+        tree.markSubtreeDirty(&node, DirtyBits::Atomize);
     }
 
     template <>
