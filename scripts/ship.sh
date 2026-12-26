@@ -17,9 +17,19 @@ ENABLE_GPU_VALIDATION=0
 FRAME_WIDTH=1470.0
 FRAME_HEIGHT=956.0
 
+list_examples() {
+    for source in "$ROOT_DIR"/bindings/cpp/examples/*.cpp; do
+        name="$(basename "$source" .cpp)"
+        if [[ $name != index ]]; then
+            echo "  $name"
+        fi
+    done
+}
+
 usage() {
     cat <<EOF
-Usage: scripts/ship.sh [--debug-ui] [--profile] [--asan] [--gpu-validation] [--frame-width N] [--frame-height N] [build|run|buildrun|compare|debug|library|extensions|xcode|test]
+Usage: scripts/ship.sh [--debug-ui] [--profile] [--asan] [--gpu-validation] [--frame-width N] [--frame-height N] [build|run|buildrun|debug|xcode] [example]
+       scripts/ship.sh [options] [compare|library|extensions|test]
 
 Options:
   --debug-ui  Enable the compile-time debug inspector UI
@@ -39,6 +49,9 @@ Commands:
   extensions  Build only the Swift AppKit/MTK extension libraries
   xcode       Compatibility alias for build
   test        Configure, build, and run the tests
+
+Examples (default: layout_test_scenes):
+$(list_examples)
 EOF
     exit 1
 }
@@ -84,8 +97,23 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-[[ $# -eq 1 ]] || usage
+[[ $# -eq 1 || $# -eq 2 ]] || usage
 COMMAND="$1"
+EXAMPLE="${2:-layout_test_scenes}"
+
+if [[ $# -eq 2 ]]; then
+    case "$COMMAND" in
+        build|xcode|run|buildrun|debug) ;;
+        *) usage ;;
+    esac
+fi
+
+if [[ $EXAMPLE == index || ! -f "$ROOT_DIR/bindings/cpp/examples/$EXAMPLE.cpp" ]]; then
+    echo "Unknown example: $EXAMPLE"
+    echo "Available:"
+    list_examples
+    exit 1
+fi
 
 frame_number='^[0-9]+([.][0-9]+)?$'
 [[ $FRAME_WIDTH =~ $frame_number && $FRAME_HEIGHT =~ $frame_number ]] || {
@@ -117,10 +145,10 @@ configure() {
 
 build() {
     configure
-    cmake --build --preset "$PRESET"
+    cmake --build --preset "$PRESET" --target all "$EXAMPLE"
 }
 
-binary="$ROOT_DIR/build/$PRESET/example"
+binary="$ROOT_DIR/build/$PRESET/$EXAMPLE"
 
 case "$COMMAND" in
     build|xcode)
@@ -129,7 +157,7 @@ case "$COMMAND" in
     run)
         [[ -x "$binary" ]] || {
             echo "Missing executable: $binary"
-            echo "Run: scripts/ship.sh build"
+            echo "Run: scripts/ship.sh build $EXAMPLE"
             exit 1
         }
         exec "$binary"

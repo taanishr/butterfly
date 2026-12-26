@@ -74,13 +74,21 @@ namespace tree {
     template <>
     inline void apply<Property::Position>(RenderTree& tree, TreeNode& node, Position position) {
         node.shared.position = position;
+
+        auto* immediateParent = node.parent;
+        auto* logicalParent = immediateParent && immediateParent->metadata.anonymous ? immediateParent->parent : immediateParent;
         tree.markDirty(&node, layoutDirtyBits() | DirtyBits::PaintOrder);
+        tree.markDirty(logicalParent, layoutDirtyBits() | DirtyBits::Fixup);
     }
 
     template <>
     inline void apply<Property::Display>(RenderTree& tree, TreeNode& node, Display display) {
         node.shared.display = display;
-        tree.markDirty(&node, layoutDirtyBits());
+
+        auto* immediateParent = node.parent;
+        auto* logicalParent = immediateParent && immediateParent->metadata.anonymous ? immediateParent->parent : immediateParent;
+        tree.markDirty(&node, layoutDirtyBits() | DirtyBits::PaintOrder | DirtyBits::Fixup);
+        tree.markDirty(logicalParent, layoutDirtyBits() | DirtyBits::Fixup);
     }
 
     template <>
@@ -508,8 +516,21 @@ namespace tree {
 
     template <>
     inline void apply<Property::Text>(RenderTree& tree, TreeNode& node, std::string text) {
+        bool isOldTextWhiteSpace = std::ranges::all_of(*node.shared.text, [](char c) {
+            return elements::isTextWhitespace(c);
+        });
+        bool isNewTextWhiteSpace = std::ranges::all_of(text, [](char c) {
+            return elements::isTextWhitespace(c);
+        });
+
         node.shared.text = std::move(text);
         tree.markDirty(&node, textDirtyBits());
+
+        if (isOldTextWhiteSpace != isNewTextWhiteSpace) {
+            auto* immediateParent = node.parent;
+            auto* logicalParent = immediateParent && immediateParent->metadata.anonymous ? immediateParent->parent : immediateParent;
+            tree.markDirty(logicalParent, layoutDirtyBits() | DirtyBits::Fixup);
+        }
     }
 
     template <>

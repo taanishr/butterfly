@@ -120,6 +120,4 @@ namespace tree {
 
         std::unordered_map<size_t, SizeResult> sizeCache;
     };
-
-    void dissolveAnonymousBoxes(RenderTree& tree, TreeNode* parent);
 }
