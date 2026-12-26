@@ -576,19 +576,20 @@ namespace tree {
         return {};
     }
 
-    void resolveComputedDisplays(TreeNode* node)
-    {
-        node->computedDisplay = node->shared.display;
-
-        bool blockifyingParent = node->parent
-            && (node->parent->getDisplay() == Display::Flex || node->parent->getDisplay() == Display::Grid);
-
-        if (blockifyingParent && !node->shared.text && node->shared.display == Display::Inline) {
-            node->computedDisplay = Display::Block;
-        }
+    void blockifyChildren(TreeNode* node) {
+        bool blockifyingParent = node->getDisplay() == Display::Flex || node->getDisplay() == Display::Grid;
 
         for (auto& child : node->children) {
-            resolveComputedDisplays(child.get());
+            auto display = child->shared.display;
+            if (blockifyingParent && !child->shared.text && display == Display::Inline) {
+                display = Display::Block;
+            }
+
+            if (child->getDisplay() != display) {
+                child->dirtySelf |= DirtyBits::Fixup;
+                child->dirtySubtree |= DirtyBits::Fixup;
+            }
+            child->computedDisplay = display;
         }
     }
 
@@ -620,8 +621,9 @@ namespace tree {
             return;
         }
 
-        auto* oldParent = node->parent;
-        auto& siblings = oldParent->children;
+        auto* oldImmediateParent = node->parent;
+        auto* oldLogicalParent = oldImmediateParent->metadata.anonymous ? oldImmediateParent->parent : oldImmediateParent;
+        auto& siblings = oldImmediateParent->children;
         auto it = std::find_if(siblings.begin(), siblings.end(), [&](auto& child) {
             return child.get() == node;
         });
@@ -634,7 +636,7 @@ namespace tree {
 
         node->parent = nullptr;
         markPendingDelete(node);
-        markDirty(oldParent, structureDirtyBits(), source);
+        markDirty(oldLogicalParent, structureDirtyBits() | DirtyBits::Fixup, source);
     }
 
     void moveIntoBox(RenderTree& tree, TreeNode* box, std::unique_ptr<TreeNode>&& child) {
@@ -648,17 +650,15 @@ namespace tree {
         TreeNode* current = nullptr;
 
         for (auto& child : parent->children) {
-            if (child->metadata.anonymous) {
+            bool childOutOfFlow = child->shared.position == Position::Absolute || child->shared.position == Position::Fixed;
+            if (child->getDisplay() == Display::None || (parent->getDisplay() == Display::Block && childOutOfFlow)) {
                 if (current) {
-                    for (auto& grandchild : child->children) {
-                        moveIntoBox(tree, current, std::move(grandchild));
-                    }
-                    tree.nodesById.erase(child->id);
-                    child.reset();
-                } else {
-                    current = child.get();
+                    moveIntoBox(tree, current, std::move(child));
                 }
-            } else if (child->getDisplay() == Display::Inline) {
+                continue;
+            }
+
+            if (child->getDisplay() == Display::Inline) {
                 if (!current) {
                     auto box = makeAnonymousBox();
                     box->parent = parent;
@@ -674,22 +674,9 @@ namespace tree {
             }
         }
 
-        // std::erase_if(parent->children, [](auto& child) {
-        //     return !child || (child->metadata.anonymous && child->children.empty());
-        // });
-
-        for (auto it = parent->children.begin(); it != parent->children.end();) {
-            auto& child = *it;
-            if (!child) {
-                it = parent->children.erase(it);
-            } else if (child->metadata.anonymous && child->children.empty()) {
-                tree.nodesById.erase(child->id);
-                it = parent->children.erase(it);
-            } else {
-                ++it;
-            }
-        }
-
+        std::erase_if(parent->children, [](auto& child) {
+            return !child;
+        });
 
         for (auto& child : parent->children) {
             if (!child->metadata.anonymous) {
@@ -697,6 +684,10 @@ namespace tree {
             }
 
             bool whitespaceOnly = std::ranges::all_of(child->children, [](auto& runChild) {
+                if (runChild->getDisplay() == Display::None) {
+                    return true;
+                }
+
                 const auto& text = runChild->shared.text;
                 return text && std::ranges::all_of(*text, [](char c) {
                     return elements::isTextWhitespace(c);
@@ -745,7 +736,12 @@ namespace tree {
         bool hasBlock = false;
 
         for (auto& child : node->children) {
-            if (child->metadata.anonymous || child->getDisplay() == Display::Inline) {
+            bool childOutOfFlow = child->shared.position == Position::Absolute || child->shared.position == Position::Fixed;
+            if (child->getDisplay() == Display::None || childOutOfFlow) {
+                continue;
+            }
+
+            if (child->getDisplay() == Display::Inline) {
                 hasInline = true;
             } else {
                 hasBlock = true;
@@ -759,22 +755,31 @@ namespace tree {
         return false;
     }
 
-    void normalizeAnonymousBoxes(RenderTree& tree, TreeNode* node) {
-        auto display = node->getDisplay();
-        if (display == Display::Flex || display == Display::Grid || (display == Display::Block && hasMixedContent(node))) {
-            wrapTextRuns(tree, node);
-        } else {
+    void resolveBoxStructure(RenderTree& tree, TreeNode* node) {
+        if (!hasDirty(node->dirtySubtree, DirtyBits::Fixup)) {
+            return;
+        }
+
+        if (hasDirty(node->dirtySelf, DirtyBits::Fixup)) {
             dissolveAnonymousBoxes(tree, node);
+            blockifyChildren(node);
+
+            auto display = node->getDisplay();
+            if (display == Display::Flex || display == Display::Grid || (display == Display::Block && hasMixedContent(node))) {
+                wrapTextRuns(tree, node);
+            }
         }
 
         for (auto& child : node->children) {
-            normalizeAnonymousBoxes(tree, child.get());
+            resolveBoxStructure(tree, child.get());
         }
+
+        node->dirtySelf &= ~DirtyBits::Fixup;
+        node->dirtySubtree &= ~DirtyBits::Fixup;
     }
 
     void RenderTree::fixupPhase(TreeNode* node) {
-        resolveComputedDisplays(node);
-        normalizeAnonymousBoxes(*this, node);
+        resolveBoxStructure(*this, node);
         resolveInheritedProperties(node);
     }
 
@@ -1468,6 +1473,10 @@ namespace tree {
                 simd_float2 contentSize {0.0f, 0.0f};
                 std::function<void(TreeNode*, bool, bool, simd_float3x3)> includeChildOverflow;
                 includeChildOverflow = [&](TreeNode* child, bool absoluteContainingBlockEstablished, bool fixedContainingBlockEstablished, simd_float3x3 parentTransform) {
+                    if (child->getDisplay() == Display::None) {
+                        return;
+                    }
+
                     std::visit([&](const auto& childLayout) {
                         // the overflow rules are a mess, but basically:
                         // if we have an absolute containing block established within the subtree starting with the overflowing container

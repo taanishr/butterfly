@@ -135,6 +135,7 @@ I can tell you about every line of code in this codebase; except the CMake and b
 | `ship build`    | builds                    |
 | `ship buildrun` | builds and runs           |
 
+Each takes an optional example name from `bindings/cpp/examples`, e.g. `ship buildrun settings`. The default is `layout_test_scenes`.
 
 Useful flags: \
 `--debug-ui`: enables an inspect element esque debugger that looks sweet.

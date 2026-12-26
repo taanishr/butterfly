@@ -46,11 +46,12 @@ namespace tree {
         std::unique_ptr<TreeNode> moved;
 
         if (child->parent) {
-            auto* oldParent = child->parent;
-            auto it = std::ranges::find(oldParent->children, child, &std::unique_ptr<TreeNode>::get);
+            auto* oldImmediateParent = child->parent;
+            auto* oldLogicalParent = oldImmediateParent->metadata.anonymous ? oldImmediateParent->parent : oldImmediateParent;
+            auto it = std::ranges::find(oldImmediateParent->children, child, &std::unique_ptr<TreeNode>::get);
             moved = std::move(*it);
-            oldParent->children.erase(it);
-            tree.markDirty(oldParent, layoutDirtyBits() | DirtyBits::PaintOrder);
+            oldImmediateParent->children.erase(it);
+            tree.markDirty(oldLogicalParent, layoutDirtyBits() | DirtyBits::PaintOrder | DirtyBits::Fixup);
         } else {
             moved = std::move(tree.detachedNodes.at(child->id));
             tree.detachedNodes.erase(child->id);
@@ -58,32 +59,30 @@ namespace tree {
 
         moved->parent = parent;
         parent->children.push_back(std::move(moved));
-        tree.markDirty(parent, layoutDirtyBits() | DirtyBits::PaintOrder);
+        tree.markDirty(parent, layoutDirtyBits() | DirtyBits::PaintOrder | DirtyBits::Fixup);
     }
 
     void insert(RenderTree& tree, TreeNode* position, TreeNode* child) {
-        if (position->parent->metadata.anonymous) {
-            dissolveAnonymousBoxes(tree, position->parent->parent);
-        }
-
         std::unique_ptr<TreeNode> moved;
 
         if (child->parent) {
-            auto* oldParent = child->parent;
-            auto it = std::ranges::find(oldParent->children, child, &std::unique_ptr<TreeNode>::get);
+            auto* oldImmediateParent = child->parent;
+            auto* oldLogicalParent = oldImmediateParent->metadata.anonymous ? oldImmediateParent->parent : oldImmediateParent;
+            auto it = std::ranges::find(oldImmediateParent->children, child, &std::unique_ptr<TreeNode>::get);
             moved = std::move(*it);
-            oldParent->children.erase(it);
-            tree.markDirty(oldParent, layoutDirtyBits() | DirtyBits::PaintOrder);
+            oldImmediateParent->children.erase(it);
+            tree.markDirty(oldLogicalParent, layoutDirtyBits() | DirtyBits::PaintOrder | DirtyBits::Fixup);
         } else {
             moved = std::move(tree.detachedNodes.at(child->id));
             tree.detachedNodes.erase(child->id);
         }
 
-        auto* parent = position->parent;
-        auto it = std::ranges::find(parent->children, position, &std::unique_ptr<TreeNode>::get);
-        moved->parent = parent;
-        parent->children.insert(it, std::move(moved));
-        tree.markDirty(parent, layoutDirtyBits() | DirtyBits::PaintOrder);
+        auto* immediateParent = position->parent;
+        auto* logicalParent = immediateParent->metadata.anonymous ? immediateParent->parent : immediateParent;
+        auto it = std::ranges::find(immediateParent->children, position, &std::unique_ptr<TreeNode>::get);
+        moved->parent = immediateParent;
+        immediateParent->children.insert(it, std::move(moved));
+        tree.markDirty(logicalParent, layoutDirtyBits() | DirtyBits::PaintOrder | DirtyBits::Fixup);
     }
 
     TreeNode* findNode(RenderTree& tree, const std::unordered_map<uint64_t, uint64_t>& createdIds, const messages::NodeID& id) {

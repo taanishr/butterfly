@@ -50,6 +50,7 @@ namespace tree {
         Place = 1 << 4,
         Finalize = 1 << 5,
         PaintOrder = 1 << 6,
+        Fixup = 1 << 7,
     };
 
     constexpr DirtyBits operator|(DirtyBits a, DirtyBits b) {
