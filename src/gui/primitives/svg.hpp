@@ -26,8 +26,8 @@
 namespace elements {
     using layout::Atomized;
     using layout::Constraints;
+    using layout::ElementLayout;
     using layout::Finalized;
-    using layout::LayoutState;
     using layout::LayoutStateType;
     using layout::Placed;
     using layout::toLayoutInput;
@@ -364,7 +364,7 @@ namespace elements {
             return Atomized{ .id = fragment.id, .atoms = std::move(atoms) };
         }
 
-        LayoutState layout(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, SVGDescriptor& desc, Atomized& atomized, const SizeResult& sizeResult) {
+        ElementLayout layout(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, SVGDescriptor& desc, Atomized& atomized, const SizeResult& sizeResult) {
             auto li = toLayoutInput(shared, constraints.computedDisplay);
             auto lr = ctx.layoutEngine.resolve(constraints, li, atomized, sizeResult);
             return lr;

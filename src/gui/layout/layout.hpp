@@ -517,8 +517,6 @@ namespace layout {
 
         std::vector<BoxFragment> boxFragments;
 
-        Constraints childConstraints; // child constraints
-
         simd_float2 siblingCursor;
         bool outOfFlow; // don't change siblings
         EdgeIntent edgeIntent;
@@ -537,8 +535,6 @@ namespace layout {
         float prevInlineHeight{};
 
         std::vector<BoxFragment> boxFragments;
-
-        Constraints childConstraints; // child constraints
 
         simd_float2 siblingCursor;
         bool outOfFlow; // don't change siblings
@@ -559,7 +555,6 @@ namespace layout {
         { state.inlineFormatting } -> std::same_as<InlineFormattingInput&>;
         { state.prevInlineHeight } -> std::same_as<float&>;
         { state.boxFragments } -> std::same_as<std::vector<BoxFragment>&>;
-        { state.childConstraints } -> std::same_as<Constraints&>;
         { state.siblingCursor } -> std::same_as<simd_float2&>;
         { state.outOfFlow } -> std::same_as<bool&>;
         { state.edgeIntent } -> std::same_as<EdgeIntent&>;
@@ -567,6 +562,11 @@ namespace layout {
     };
 
     using LayoutState = std::variant<BlockState, InlineState>;
+
+    struct ElementLayout {
+        LayoutState layout;
+        Constraints childConstraints;
+    };
 
     struct LayoutResult {
         LayoutState layout;
@@ -584,16 +584,16 @@ namespace layout {
         );
 
         // relative, block/inline
-        static BlockState layoutBlockNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
-        static InlineState layoutInlineNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
-        static LayoutState resolveNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout layoutBlockNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout layoutInlineNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout resolveNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
 
         // fixed and absolute, block/inline
-        static BlockState layoutBlockOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
-        static InlineState layoutInlineOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
-        static LayoutState resolveOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout layoutBlockOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout layoutInlineOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout resolveOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
 
-        static LayoutState resolve(Constraints& constraints, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout resolve(Constraints& constraints, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
     };
 
     std::optional<IntrinsicSizes> blockPass(

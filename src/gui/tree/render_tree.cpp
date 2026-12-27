@@ -908,9 +908,8 @@ namespace tree {
 
         // what i should do now:
         // make this take in a size result instead of doing the computation separately
-        auto layout = node->element->layout(constraints, node->shared, atomized, sizeResult);
+        auto [layout, childConstraints] = node->element->layout(constraints, node->shared, atomized, sizeResult);
 
-        auto childConstraints = std::visit([](const auto& state) { return state.childConstraints; }, layout);
         childConstraints.inheritedProperties = constraints.inheritedProperties;
         childConstraints.textOverflow = constraints.textOverflow;
 
@@ -1320,8 +1319,6 @@ namespace tree {
 
             auto childConstraints = constraints;
             childConstraints.clipUniforms = layout.clipUniforms;
-            childConstraints.availableWidth = layout.childConstraints.availableWidth;
-            childConstraints.availableHeight = layout.childConstraints.availableHeight;
             childConstraints.transform = node->transform;
             childConstraints.opacity = node->effectiveOpacity;
 
@@ -1478,8 +1475,6 @@ namespace tree {
             [&](layout::InlineState& layout) {
                 auto childConstraints = constraints;
                 childConstraints.clipUniforms = layout.clipUniforms;
-                childConstraints.availableWidth = layout.childConstraints.availableWidth;
-                childConstraints.availableHeight = layout.childConstraints.availableHeight;
                 childConstraints.transform = node->transform;
                 childConstraints.opacity = node->effectiveOpacity;
 

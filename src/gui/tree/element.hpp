@@ -23,6 +23,7 @@
 namespace elements {
     using layout::Atomized;
     using layout::Constraints;
+    using layout::ElementLayout;
     using layout::Finalized;
     using layout::LayoutState;
     using layout::LayoutResult;
@@ -69,7 +70,7 @@ namespace elements {
         MTL::RenderCommandEncoder* encoder
     ) {
         { proc.atomize(fragment, constraints, shared, desc) } -> std::same_as<Atomized>;
-        { proc.layout(fragment, constraints, shared, desc, atomized, sizeResult) } -> std::same_as<LayoutState>;
+        { proc.layout(fragment, constraints, shared, desc, atomized, sizeResult) } -> std::same_as<ElementLayout>;
 
         { proc.postLayout(fragment, constraints, shared, desc, atomized, blockState) } -> std::same_as<Atomized>;
 
@@ -82,7 +83,7 @@ namespace elements {
 
     struct ElementBase {
         virtual Atomized atomize(Constraints& constraints, SharedDescriptor& shared) = 0;
-        virtual LayoutState layout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) = 0;
+        virtual ElementLayout layout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) = 0;
         virtual Atomized postLayout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) = 0;
         virtual Placed place(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) = 0;
         virtual std::any finalize(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout, Placed& placed) = 0;
@@ -118,7 +119,7 @@ namespace elements {
             return processor.atomize(element.getFragment(), constraints, shared, element.getDescriptor());
         }
 
-        LayoutState layout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) override {
+        ElementLayout layout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) override {
             return processor.layout(element.getFragment(), constraints, shared, element.getDescriptor(), atomized, sizeResult);
         }
 

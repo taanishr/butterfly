@@ -18,7 +18,7 @@
 
 
 namespace layout {
-    InlineState LayoutEngine::layoutInlineNormalFlow(
+    ElementLayout LayoutEngine::layoutInlineNormalFlow(
         Constraints& constraints,
         simd_float2 currentCursor,
         LayoutInput& layoutInput,
@@ -42,7 +42,6 @@ namespace layout {
 
         simd_float2 newCursor = resolvePosition(pctx);
 
-        // lr.childConstraints.origin = {0.0f, 0.0f};
         float totalHeight = 0;
         float totalWidth = 0;
         float currentTotalWidth = 0;
@@ -83,8 +82,8 @@ namespace layout {
 
         lr.prevInlineHeight = constraints.prevInlineHeight;
 
-        lr.childConstraints = constraints;
-        lr.childConstraints.edgeIntent = {
+        Constraints childConstraints = constraints;
+        childConstraints.edgeIntent = {
             .edgeDisplayMode = Display::Inline,
             .collapsable = false,
         };
@@ -182,8 +181,8 @@ namespace layout {
                                 lr.boxFragments.back().brokenRight = false;
                             }
                         }
-                        lr.childConstraints.cursor = newCursor;
-                        lr.childConstraints.prevInlineHeight = lineBox.height;
+                        childConstraints.cursor = newCursor;
+                        childConstraints.prevInlineHeight = lineBox.height;
                         break;
                     }
                     case InlineFlowKind::Close: {
@@ -325,13 +324,6 @@ namespace layout {
         lr.widthIntrinsicSizes = IntrinsicSizes {.minimum = minWidth, .maximum = maxWidth};
         lr.heightIntrinsicSizes = IntrinsicSizes {.minimum = totalHeight, .maximum = totalHeight};
 
-        // padding / nor child available space is really relevant or correct for inline contaienrs
-
-        // lr.childConstraints.cursor = {0, 0};
-        // lr.childConstraints.availableWidth = Size::px(totalWidth - paddingLeft - paddingRight);
-        // lr.childConstraints.availableHeight = Size::px(totalHeight - paddingTop - paddingBottom);
-        // lr.childConstraints.frameInfo = constraints.frameInfo;
-
         lr.atomOffsets = atomOffsets;
 
         lr.siblingCursor = newCursor;
@@ -341,10 +333,13 @@ namespace layout {
             .collapsable = false,
         };
 
-        return lr;
+        return ElementLayout {
+            .layout = std::move(lr),
+            .childConstraints = std::move(childConstraints)
+        };
     }
 
-    InlineState LayoutEngine::layoutInlineOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
+    ElementLayout LayoutEngine::layoutInlineOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
         InlineState lr;
         lr.outOfFlow = true;
 
@@ -362,8 +357,6 @@ namespace layout {
 
         simd_float2 newCursor = resolvePosition(pctx);
         float originX = newCursor.x;
-
-        // lr.childConstraints.origin = {0.0f, 0.0f};
 
         float lineHeight = 0;
         float totalHeight = 0;
@@ -483,20 +476,14 @@ namespace layout {
         lr.widthIntrinsicSizes = IntrinsicSizes {.minimum = totalWidth, .maximum = totalWidth};
         lr.heightIntrinsicSizes = IntrinsicSizes {.minimum = totalHeight, .maximum = totalHeight};
 
-        // i dont think any of these are really relevant for inline containers
-        // children get lifted up; so these dont need to be set whatsoever
-
-        // lr.childConstraints.cursor = {0, 0};
-        // dont set available widths?
-        // lr.childConstraints.availableWidth = Size::px(totalWidth - paddingLeft - paddingRight);
-        // lr.childConstraints.availableHeight = Size::px(totalHeight - paddingTop - paddingBottom);
-        // lr.childConstraints.frameInfo = constraints.frameInfo;
-
         lr.atomOffsets = atomOffsets;
 
         lr.siblingCursor = currentCursor;
 
-        return lr;
+        return ElementLayout {
+            .layout = std::move(lr),
+            .childConstraints = {}
+        };
     }
 
     std::optional<IntrinsicSizes> inlinePass(

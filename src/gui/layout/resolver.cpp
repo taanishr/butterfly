@@ -245,7 +245,7 @@ namespace layout {
 }
 
 namespace layout {
-    LayoutState LayoutEngine::resolveOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
+    ElementLayout LayoutEngine::resolveOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
         if (layoutInput.display == Display::Block || layoutInput.display == Display::Flex || layoutInput.display == Display::Grid) {
             return layoutBlockOutOfFlow(constraints, currentCursor, layoutInput, atomized, sizeResult);
         }
@@ -253,7 +253,7 @@ namespace layout {
         return layoutInlineOutOfFlow(constraints, currentCursor, layoutInput, atomized, sizeResult);
     }
 
-    LayoutState LayoutEngine::resolveNormalFlow(Constraints& constraints, simd_float2 current_cursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
+    ElementLayout LayoutEngine::resolveNormalFlow(Constraints& constraints, simd_float2 current_cursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
         if (layoutInput.display == Display::Block || layoutInput.display == Display::Flex || layoutInput.display == Display::Grid) {
             return layoutBlockNormalFlow(constraints, current_cursor, layoutInput, atomized, sizeResult);
         }
@@ -261,7 +261,7 @@ namespace layout {
         return layoutInlineNormalFlow(constraints, current_cursor, layoutInput, atomized, sizeResult);
     }
 
-    LayoutState LayoutEngine::resolve(Constraints& constraints, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult)
+    ElementLayout LayoutEngine::resolve(Constraints& constraints, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult)
     {
         if (layoutInput.direction.has_value()) {
             constraints.inheritedProperties.direction = *layoutInput.direction;

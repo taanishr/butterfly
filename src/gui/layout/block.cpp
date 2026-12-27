@@ -17,7 +17,7 @@
 
 
 namespace layout {
-    BlockState LayoutEngine::layoutBlockOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
+    ElementLayout LayoutEngine::layoutBlockOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
 
         BlockState lr;
         lr.outOfFlow = true;
@@ -113,7 +113,7 @@ namespace layout {
         };
         lr.siblingCursor = currentCursor;
 
-        lr.childConstraints = {
+        Constraints childConstraints {
             .origin = {0, 0},
             .cursor = {0, 0},
             .availableWidth = sizeResult.innerSize.width,
@@ -121,11 +121,14 @@ namespace layout {
             .frameInfo = constraints.frameInfo
         };
 
-        return lr;
+        return ElementLayout {
+            .layout = std::move(lr),
+            .childConstraints = std::move(childConstraints)
+        };
     }
 
     // relative, block/inline
-    BlockState LayoutEngine::layoutBlockNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
+    ElementLayout LayoutEngine::layoutBlockNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
         BlockState lr;
         Constraints childConstraints;
 
@@ -240,8 +243,6 @@ namespace layout {
 
         childConstraints.availableWidth = sizeResult.innerSize.width;
         childConstraints.availableHeight = sizeResult.innerSize.height;
-        
-        lr.childConstraints = childConstraints;
 
         newCursor.y += fragment.computedBox.height;
         newCursor.x = constraints.origin.x;
@@ -255,7 +256,10 @@ namespace layout {
             .collapsable = !layoutInput.marginBottom.isAuto(),
         };
 
-        return lr;
+        return ElementLayout {
+            .layout = std::move(lr),
+            .childConstraints = std::move(childConstraints)
+        };
     }
 
     std::optional<IntrinsicSizes> blockPass(
