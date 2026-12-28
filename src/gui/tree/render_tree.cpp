@@ -927,16 +927,28 @@ namespace tree {
             };
         }
 
+        simd_float2 flowOrigin{};
+        if (const auto* block = std::get_if<layout::BlockState>(&layout)) {
+            const auto& innerBox = block->boxFragments.front().computedInnerBox;
+            flowOrigin = {innerBox.x, innerBox.y};
+        }
+
         // here: absolute replaces its containing block if
         // not static or is transformed
         if (node->shared.position != Position::Static || node->shared.transform) {
+            const auto paddingBox = std::visit([](const auto& state) {
+                return layout::boundingBox(state.boxFragments).computedPaddingBox;
+            }, layout);
+
             childConstraints.absoluteContainingBlock = {
                 .origin = {0.0f, 0.0f},
                 .width = sizeResult.paddingBoxSize.width,
                 .height = sizeResult.paddingBoxSize.height,
+                .flowOffset = flowOrigin - simd_float2{paddingBox.x, paddingBox.y},
             };
         } else {
             childConstraints.absoluteContainingBlock = constraints.absoluteContainingBlock;
+            childConstraints.absoluteContainingBlock.flowOffset += flowOrigin;
         }
 
         // here; fixed replaces its containing block if transformed
@@ -944,6 +956,7 @@ namespace tree {
             childConstraints.fixedContainingBlock = childConstraints.absoluteContainingBlock;
         } else {
             childConstraints.fixedContainingBlock = constraints.fixedContainingBlock;
+            childConstraints.fixedContainingBlock.flowOffset += flowOrigin;
         }
 
         if (node->shared.overflow == Overflow::Scroll) {

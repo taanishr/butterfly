@@ -1500,6 +1500,55 @@ namespace layout {
         return preparedChildConstraints;
     }
 
+    JustifyItems GridResolver::effectiveJustify(JustifySelf selfJustify) {
+        switch (selfJustify) {
+            case JustifySelf::Stretch: return JustifyItems::Stretch;
+            case JustifySelf::Start:   return JustifyItems::Start;
+            case JustifySelf::End:     return JustifyItems::End;
+            case JustifySelf::Center:  return JustifyItems::Center;
+            default:                   return justifyItems;
+        }
+    }
+
+    AlignItems GridResolver::effectiveAlign(AlignSelf selfAlign) {
+        switch (selfAlign) {
+            case AlignSelf::Stretch:   return AlignItems::Stretch;
+            case AlignSelf::FlexStart: return AlignItems::FlexStart;
+            case AlignSelf::FlexEnd:   return AlignItems::FlexEnd;
+            case AlignSelf::Center:    return AlignItems::Center;
+            default:                   return alignItems;
+        }
+    }
+
+    simd_float2 GridResolver::computeChildOrigin(TreeNode* childNode, const SizeResult& childSizing, JustifyItems justify, AlignItems align, float width, float height) {
+        const auto& margins = childNode->preLayout->resolvedMargins;
+        bool isRtl = parentConstraints.inheritedProperties.direction == Direction::rtl;
+        simd_float2 origin{};
+
+        if (std::holds_alternative<float>(childSizing.borderBoxSize.width)) {
+            float borderBoxSize = std::get<float>(childSizing.borderBoxSize.width);
+            if (justify == JustifyItems::Center) {
+                origin.x = (width - borderBoxSize - margins.left - margins.right) / 2.0f;
+            } else if (justify == JustifyItems::End) {
+                origin.x = isRtl ? 0.0f : width - borderBoxSize - margins.left - margins.right;
+            } else {
+                // default stretch/start behavior
+                origin.x = isRtl ? width - borderBoxSize - margins.left - margins.right : 0.0f;
+            }
+        }
+
+        if (std::holds_alternative<float>(childSizing.borderBoxSize.height)) {
+            float borderBoxSize = std::get<float>(childSizing.borderBoxSize.height);
+            if (align == AlignItems::Center) {
+                origin.y = (height - borderBoxSize - margins.top - margins.bottom) / 2.0f;
+            } else if (align == AlignItems::FlexEnd) {
+                origin.y = height - borderBoxSize - margins.top - margins.bottom;
+            }
+        }
+
+        return origin;
+    }
+
     // resolve cols fully
     void GridResolver::phaseB() {
         // idt these should be sizes?
@@ -1669,31 +1718,7 @@ namespace layout {
             float cellX = gridLayout.colTracks[*placement.colStart].offset;
             float cellW = gridLayout.colTracks[*placement.colEnd - 1].offset + gridLayout.colTracks[*placement.colEnd - 1].size - cellX;
 
-            JustifyItems effectiveJustify = justifyItems;
-            auto selfJustify = childNode->shared.justifySelf;
-            if (selfJustify != JustifySelf::Auto) {
-                switch (selfJustify) {
-                    case JustifySelf::Stretch: {
-                        effectiveJustify = JustifyItems::Stretch; 
-                        break;
-                    }
-                    case JustifySelf::Start: {
-                        effectiveJustify = JustifyItems::Start; 
-                        break;
-                    }
-                    case JustifySelf::End: {
-                        effectiveJustify = JustifyItems::End; 
-                        break;
-                    }
-                    case JustifySelf::Center:  {
-                        effectiveJustify = JustifyItems::Center; 
-                        break;
-                    }
-                    default: {
-                        break;
-                    }
-                }
-            }
+            JustifyItems effectiveJustify = this->effectiveJustify(childNode->shared.justifySelf);
 
             SizePair childAvailableSize = containerSize.innerSize;
             childAvailableSize.width = cellW;
@@ -1852,57 +1877,8 @@ namespace layout {
             preparedChildConstraints.origin = {cellX, cellY};
             preparedChildConstraints.cursor = {cellX, cellY};
 
-            AlignItems effectiveAlign = alignItems;
-            auto selfAlign = childNode->shared.alignSelf;
-            if (selfAlign != AlignSelf::Auto) {
-                switch (selfAlign) {
-                    case AlignSelf::Stretch: {
-                        effectiveAlign = AlignItems::Stretch; 
-                        break;
-                    }
-                    case AlignSelf::FlexStart: {
-                        effectiveAlign = AlignItems::FlexStart; 
-                        break;
-                    }
-                    case AlignSelf::FlexEnd: {
-                        effectiveAlign = AlignItems::FlexEnd; 
-                        break;
-                    }
-                    case AlignSelf::Center: {
-                        effectiveAlign = AlignItems::Center; 
-                        break;
-                    }
-                    default: {
-                        break;
-                    }
-                }
-            }
-
-            JustifyItems effectiveJustify = justifyItems;
-            auto selfJustify = childNode->shared.justifySelf;
-            if (selfJustify != JustifySelf::Auto) {
-                switch (selfJustify) {
-                    case JustifySelf::Stretch: {
-                        effectiveJustify = JustifyItems::Stretch; 
-                        break;
-                    }
-                    case JustifySelf::Start: {
-                        effectiveJustify = JustifyItems::Start; 
-                        break;
-                    }
-                    case JustifySelf::End: {
-                        effectiveJustify = JustifyItems::End; 
-                        break;
-                    }
-                    case JustifySelf::Center: {
-                        effectiveJustify = JustifyItems::Center; 
-                        break;
-                    }
-                    default: {
-                        break;
-                    }
-                }
-            }
+            AlignItems effectiveAlign = this->effectiveAlign(childNode->shared.alignSelf);
+            JustifyItems effectiveJustify = this->effectiveJustify(childNode->shared.justifySelf);
 
             SizePair childAvailableSize {
                 .width = cellW,
@@ -1951,34 +1927,9 @@ namespace layout {
             const auto& margins = childNode->preLayout->resolvedMargins;
 
             // positioning adjustments
-            if (std::holds_alternative<float>(childSizing.borderBoxSize.width)) {
-                float borderBoxSize = std::get<float>(childSizing.borderBoxSize.width);
-                float dx = 0.0f;
-                if (effectiveJustify == JustifyItems::Center) {
-                    dx = (cellW - borderBoxSize - margins.left - margins.right) / 2.0f;
-                } else if (effectiveJustify == JustifyItems::End) {
-                    dx = isRtl ? 0.0f : cellW - borderBoxSize - margins.left - margins.right;
-                } else {
-                    // default stretch/start behavior
-                    dx = isRtl ? cellW - borderBoxSize - margins.left - margins.right : 0.0f;
-                }
-
-                preparedChildConstraints.origin.x += dx;
-                preparedChildConstraints.cursor.x += dx;
-            }
-
-            if (std::holds_alternative<float>(childSizing.borderBoxSize.height)) {
-                float borderBoxSize = std::get<float>(childSizing.borderBoxSize.height);
-                float dy = 0.0f;
-                if (effectiveAlign == AlignItems::Center) {
-                    dy = (cellH - borderBoxSize - margins.top - margins.bottom) / 2.0f;
-                } else if (effectiveAlign == AlignItems::FlexEnd) {
-                    dy = cellH - borderBoxSize - margins.top - margins.bottom;
-                }
-
-                preparedChildConstraints.origin.y += dy;
-                preparedChildConstraints.cursor.y += dy;
-            }
+            auto childOrigin = computeChildOrigin(childNode, childSizing, effectiveJustify, effectiveAlign, cellW, cellH);
+            preparedChildConstraints.origin += childOrigin;
+            preparedChildConstraints.cursor += childOrigin;
 
             preparedChildConstraints.origin.x += margins.left;
             preparedChildConstraints.cursor.x += margins.left;
@@ -2038,6 +1989,25 @@ namespace layout {
             };
 
             if (mutate) {
+                SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+
+                float containerWidth = std::holds_alternative<float>(containerSize.innerSize.width)
+                    ? std::get<float>(containerSize.innerSize.width)
+                    : gridLayout.columnIntrinsicSizes.maximum;
+                float containerHeight = std::holds_alternative<float>(containerSize.innerSize.height)
+                    ? std::get<float>(containerSize.innerSize.height)
+                    : gridLayout.rowIntrinsicSizes.maximum;
+
+                preparedChildConstraints.origin = computeChildOrigin(
+                    childNode,
+                    childSizing,
+                    effectiveJustify(childNode->shared.justifySelf),
+                    effectiveAlign(childNode->shared.alignSelf),
+                    containerWidth,
+                    containerHeight
+                );
+                preparedChildConstraints.cursor = preparedChildConstraints.origin;
+
                 tree.layoutRecursive(childNode, frameInfo, preparedChildConstraints, mutate, childRequest);
             }
         }

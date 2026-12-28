@@ -223,11 +223,6 @@ namespace layout {
             [&](const auto&) { return totalFlexBaseSize; },
         }, flex.axis.mainSize(availableSize));
 
-        if (node->shared.overflow == Overflow::Scroll) {
-            availableMain = std::max(availableMain, totalFlexBaseSize);
-        }
-
-
         resolvedMainSizes = flex.resolveSizes(availableMain, resolvedGap);
     }
 
@@ -424,10 +419,11 @@ namespace layout {
             }
         }
 
-        // out of flow items aren't flex items; go back and lay out the out of flow items against
-        // the container size
-        for (auto& child : node->children) {
-            auto childNode = child.get();
+        // out of flow items aren't layed out alongside regular flex items
+        // instead, they're laid out as if they were the *only flex item*
+        // this code redoes the flex pass for them individually.
+        for (uint64_t i = 0; i < node->children.size(); ++i) {
+            auto childNode = node->children[i].get();
             auto position = childNode->shared.position;
             if (position != Position::Absolute && position != Position::Fixed)
                 continue;
@@ -471,6 +467,50 @@ namespace layout {
             };
 
             if (mutate) {
+                auto direction = parentConstraints.inheritedProperties.direction;
+                SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+
+                float mainSize = std::holds_alternative<float>(flex.axis.mainSize(childSizing.borderBoxSize))
+                    ? std::get<float>(flex.axis.mainSize(childSizing.borderBoxSize))
+                    : 0.0f;
+                float crossSize = std::holds_alternative<float>(flex.axis.crossSize(childSizing.borderBoxSize))
+                    ? std::get<float>(flex.axis.crossSize(childSizing.borderBoxSize))
+                    : 0.0f;
+                float containerMain = std::holds_alternative<float>(flex.axis.mainSize(availableSize))
+                    ? std::get<float>(flex.axis.mainSize(availableSize))
+                    : availableMain;
+
+                AlignItems alignment = flex.effectiveAlign(childNode->shared.alignSelf);
+                if (alignment == AlignItems::Stretch) {
+                    alignment = AlignItems::FlexStart;
+                }
+
+                FlexLayout flexContext {node->shared.flexDirection, flex.justifyContent, flex.alignItems, flex.alignContent, flex.flexWrap};
+                flexContext.axis.applyDirection(direction);
+
+                flexContext.addItem(
+                    i,
+                    childNode,
+                    mainSize,
+                    mainSize,
+                    mainSize,
+                    {.minimum = mainSize, .maximum = mainSize},
+                    childNode->preLayout->resolvedMargins,
+                    alignment,
+                    containerMain,
+                    resolvedGap
+                );
+                flexContext.currentLine.items.back().hypotheticalCrossSize = crossSize;
+                flexContext.lines.push_back(flexContext.currentLine);
+
+                auto resolved = flexContext.resolveSizes(containerMain, resolvedGap);
+                auto placements = flexContext.computePlacements(resolved, containerMain, availableCross, resolvedGap, direction);
+
+                for (auto& placement : placements) {
+                    preparedChildConstraints.origin = flex.axis.toPhysical(placement.mainOffset, placement.crossOffset);
+                    preparedChildConstraints.cursor = preparedChildConstraints.origin;
+                }
+
                 tree.layoutRecursive(childNode, frameInfo, std::move(preparedChildConstraints), mutate, std::move(childRequest));
             }
         }

@@ -134,6 +134,9 @@ namespace layout {
                      std::unordered_map<size_t, SizeResult>& sizeCache);
 
         Constraints prepareChildConstraints();
+        JustifyItems effectiveJustify(JustifySelf selfJustify);
+        AlignItems effectiveAlign(AlignSelf selfAlign);
+        simd_float2 computeChildOrigin(TreeNode* childNode, const SizeResult& childSizing, JustifyItems justify, AlignItems align, float width, float height);
 
         void phaseB();
         void phaseC();

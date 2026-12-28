@@ -121,6 +121,10 @@ namespace layout {
             .frameInfo = constraints.frameInfo
         };
 
+        if (constraints.inheritedProperties.direction == Direction::rtl) {
+            childConstraints.cursor.x = computedInnerWidth;
+        }
+
         return ElementLayout {
             .layout = std::move(lr),
             .childConstraints = std::move(childConstraints)
@@ -246,6 +250,14 @@ namespace layout {
 
         newCursor.y += fragment.computedBox.height;
         newCursor.x = constraints.origin.x;
+
+        if (constraints.inheritedProperties.direction == Direction::rtl) {
+            childConstraints.cursor.x = computedInnerWidth;
+
+            if (std::holds_alternative<float>(constraints.availableWidth)) {
+                newCursor.x += std::get<float>(constraints.availableWidth);
+            }
+        }
 
         lr.siblingCursor = newCursor;
 
