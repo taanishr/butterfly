@@ -19,39 +19,9 @@ namespace layout {
         simd_float2 resolvedPosition = ctx.currentCursor;
 
         switch (ctx.layoutInput.position) {
-            case layout::Position::Fixed: {
-                auto& cb = ctx.constraints.fixedContainingBlock;
-
-                std::optional<float> left;
-                if (ctx.layoutInput.left.has_value()) {
-                    SizeState resolvedLeft = calculateSize(*ctx.layoutInput.left, cb.width);
-                    if (std::holds_alternative<float>(resolvedLeft)) {
-                        left = std::get<float>(resolvedLeft);
-                    }
-                }
-                std::optional<float> top;
-                if (ctx.layoutInput.top.has_value()) {
-                    SizeState resolvedTop = calculateSize(*ctx.layoutInput.top, cb.height);
-                    if (std::holds_alternative<float>(resolvedTop)) {
-                        top = std::get<float>(resolvedTop);
-                    }
-                }
-
-                resolvedPosition = {ctx.margins.left, ctx.margins.top};
-
-                // Only resolve left/top during layout.
-                // right/bottom depend on element size and are resolved in postLayout.
-                if (left.has_value()) {
-                    resolvedPosition.x += *left;
-                }
-                if (top.has_value()) {
-                    resolvedPosition.y += *top;
-                }
-
-                break;
-            }
+            case layout::Position::Fixed:
             case layout::Position::Absolute: {
-                auto& cb = ctx.constraints.absoluteContainingBlock;
+                auto& cb = ctx.layoutInput.position == Position::Fixed ? ctx.constraints.fixedContainingBlock : ctx.constraints.absoluteContainingBlock;
 
                 std::optional<float> left;
                 if (ctx.layoutInput.left.has_value()) {
@@ -77,6 +47,71 @@ namespace layout {
                 }
                 if (top.has_value()) {
                     resolvedPosition.y += *top;
+                }
+
+                bool leftAuto = !ctx.layoutInput.left.has_value() || ctx.layoutInput.left->isAuto();
+                bool rightAuto = !ctx.layoutInput.right.has_value() || ctx.layoutInput.right->isAuto();
+                bool topAuto = !ctx.layoutInput.top.has_value() || ctx.layoutInput.top->isAuto();
+                bool bottomAuto = !ctx.layoutInput.bottom.has_value() || ctx.layoutInput.bottom->isAuto();
+
+                bool placedByParent = ctx.constraints.parentDisplay == Display::Flex || ctx.constraints.parentDisplay == Display::Grid;
+                bool isLtr = ctx.constraints.inheritedProperties.direction == Direction::ltr;
+
+                float startingX = cb.flowOffset.x + ctx.currentCursor.x;
+                float startingY = cb.flowOffset.y + ctx.currentCursor.y;
+
+                if (placedByParent) {
+                    startingX += ctx.margins.left;
+                    startingY += ctx.margins.top;
+                } else {
+                    float width = std::holds_alternative<float>(ctx.sizeResult.borderBoxSize.width)
+                        ? std::get<float>(ctx.sizeResult.borderBoxSize.width)
+                        : 0.0f;
+
+                    switch (ctx.layoutInput.display) {
+                        case layout::Display::Flex:
+                        case layout::Display::Grid:
+                        case layout::Display::Block: {
+                            if (ctx.constraints.edgeIntent.edgeDisplayMode == Display::Inline) {
+                                startingY += ctx.constraints.prevInlineHeight;
+                            } else if (ctx.constraints.edgeIntent.edgeDisplayMode == Display::Block) {
+                                startingY += ctx.constraints.edgeIntent.intent;
+                            }
+                            startingY += ctx.margins.top;
+
+                            startingX = cb.flowOffset.x + ctx.constraints.origin.x;
+                            if (isLtr) {
+                                startingX += ctx.margins.left;
+                            } else {
+                                if (std::holds_alternative<float>(ctx.constraints.availableWidth)) {
+                                    startingX += std::get<float>(ctx.constraints.availableWidth) - width - ctx.margins.right;
+                                }
+                            }
+                            break;
+                        }
+                        case layout::Display::Inline: {
+                            if (ctx.constraints.edgeIntent.edgeDisplayMode == Display::Block) {
+                                startingY += ctx.constraints.edgeIntent.intent;
+                            }
+                            startingY += ctx.margins.top;
+
+                            if (isLtr) {
+                                startingX += ctx.margins.left;
+                            } else {
+                                startingX -= width + ctx.margins.right;
+                            }
+                            break;
+                        }
+                        default:
+                            break;
+                    }
+                }
+
+                if (leftAuto && rightAuto) {
+                    resolvedPosition.x = startingX;
+                }
+                if (topAuto && bottomAuto) {
+                    resolvedPosition.y = startingY;
                 }
 
                 break;
@@ -84,15 +119,14 @@ namespace layout {
             case layout::Position::Relative:
             case layout::Position::Sticky:
             case layout::Position::Static: {
-                switch (ctx.layoutInput.display) {
+                switch (ctx.layoutInput.computedDisplay) {
                     case layout::Display::Flex:
                     case layout::Display::Grid:
                     case layout::Display::Block: {
                         float startingX = ctx.constraints.origin.x;
                         float startingY = ctx.constraints.cursor.y;
 
-                        bool placedByParent = ctx.constraints.parentDisplay == Display::Flex
-                            || ctx.constraints.parentDisplay == Display::Grid;
+                        bool placedByParent = ctx.constraints.parentDisplay == Display::Flex || ctx.constraints.parentDisplay == Display::Grid;
                         bool isLtr = ctx.constraints.inheritedProperties.direction == Direction::ltr;
 
                         if (!placedByParent) {
@@ -246,7 +280,7 @@ namespace layout {
 
 namespace layout {
     ElementLayout LayoutEngine::resolveOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
-        if (layoutInput.display == Display::Block || layoutInput.display == Display::Flex || layoutInput.display == Display::Grid) {
+        if (layoutInput.computedDisplay == Display::Block || layoutInput.computedDisplay == Display::Flex || layoutInput.computedDisplay == Display::Grid) {
             return layoutBlockOutOfFlow(constraints, currentCursor, layoutInput, atomized, sizeResult);
         }
 
@@ -254,7 +288,7 @@ namespace layout {
     }
 
     ElementLayout LayoutEngine::resolveNormalFlow(Constraints& constraints, simd_float2 current_cursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
-        if (layoutInput.display == Display::Block || layoutInput.display == Display::Flex || layoutInput.display == Display::Grid) {
+        if (layoutInput.computedDisplay == Display::Block || layoutInput.computedDisplay == Display::Flex || layoutInput.computedDisplay == Display::Grid) {
             return layoutBlockNormalFlow(constraints, current_cursor, layoutInput, atomized, sizeResult);
         }
 

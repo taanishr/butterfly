@@ -328,6 +328,7 @@ namespace layout {
         clipping via things between the node and its containing block
         */
         size_t clipCount{0};
+        simd_float2 flowOffset{};
     };
 
     struct Constraints {
@@ -380,6 +381,7 @@ namespace layout {
     struct LayoutInput {
         Position position;
         Display display;
+        Display computedDisplay;
 
         std::optional<Size> top, left, bottom, right;
 
@@ -393,7 +395,8 @@ namespace layout {
     inline LayoutInput toLayoutInput(const SharedDescriptor& s, const std::optional<Display>& computedDisplay = std::nullopt) {
         LayoutInput li;
         li.position = s.position;
-        li.display = computedDisplay.value_or(s.display);
+        li.display = s.display;
+        li.computedDisplay = computedDisplay.value_or(s.display);
         li.top = s.top;
         li.left = s.left;
         li.bottom = s.bottom;

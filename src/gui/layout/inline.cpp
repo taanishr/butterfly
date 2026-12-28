@@ -41,6 +41,7 @@ namespace layout {
         };
 
         simd_float2 newCursor = resolvePosition(pctx);
+        simd_float2 siblingCursor = newCursor;
 
         float totalHeight = 0;
         float totalWidth = 0;
@@ -92,6 +93,15 @@ namespace layout {
             constraints.inheritedProperties.font,
             constraints.inheritedProperties.fontSize.resolveOr(Size::px(0.0f)));
 
+        const auto* resolvedPaddingTop = std::get_if<float>(&sizeResult.padding.top);
+        const auto* resolvedPaddingRight = std::get_if<float>(&sizeResult.padding.right);
+        const auto* resolvedPaddingBottom = std::get_if<float>(&sizeResult.padding.bottom);
+        const auto* resolvedPaddingLeft = std::get_if<float>(&sizeResult.padding.left);
+        const auto* resolvedBorderTop = std::get_if<float>(&sizeResult.border.top);
+        const auto* resolvedBorderRight = std::get_if<float>(&sizeResult.border.right);
+        const auto* resolvedBorderBottom = std::get_if<float>(&sizeResult.border.bottom);
+        const auto* resolvedBorderLeft = std::get_if<float>(&sizeResult.border.left);
+
         size_t fragmentIdx = 0;
         for (auto it = lineFragments.begin(); it != lineFragments.end(); ++it, ++fragmentIdx) {
             const LineFragment& fragment = *it;
@@ -132,6 +142,7 @@ namespace layout {
             float startingX = constraints.origin.x + lineOffset + offset;
 
             newCursor.x = startingX;
+            siblingCursor.x = isLtr ? startingX + fragment.width + fragment.trailingMargin : startingX - fragment.trailingMargin;
 
             if (fragmentIdx == 0 && !placedByParent && constraints.edgeIntent.edgeDisplayMode != Display::Inline) {
                 if (constraints.edgeIntent.collapsable) {
@@ -169,8 +180,29 @@ namespace layout {
             if (fragment.elementIndex == constraints.inlineFormatting.owner) {
                 switch (fragment.kind) {
                     case InlineFlowKind::Atomic: {
-                        lr.boxFragments.back().brokenLeft = false;
-                        lr.boxFragments.back().brokenRight = false;
+                        auto& boxFragment = lr.boxFragments.back();
+                        boxFragment.brokenLeft = false;
+                        boxFragment.brokenRight = false;
+                        boxFragment.computedInnerBox.y = newCursor.y + lineBox.ascent - fragment.ascent;
+                        boxFragment.computedInnerBox.height = fragment.height;
+
+                        if (resolvedPaddingTop) {
+                            boxFragment.computedInnerBox.y += *resolvedPaddingTop;
+                            boxFragment.computedInnerBox.height -= *resolvedPaddingTop;
+                        }
+
+                        if (resolvedBorderTop) {
+                            boxFragment.computedInnerBox.y += *resolvedBorderTop;
+                            boxFragment.computedInnerBox.height -= *resolvedBorderTop;
+                        }
+
+                        if (resolvedPaddingBottom) {
+                            boxFragment.computedInnerBox.height -= *resolvedPaddingBottom;
+                        }
+
+                        if (resolvedBorderBottom) {
+                            boxFragment.computedInnerBox.height -= *resolvedBorderBottom;
+                        }
                         break;
                     }
                     case InlineFlowKind::Open: {
@@ -181,7 +213,7 @@ namespace layout {
                                 lr.boxFragments.back().brokenRight = false;
                             }
                         }
-                        childConstraints.cursor = newCursor;
+                        childConstraints.cursor = {siblingCursor.x, newCursor.y};
                         childConstraints.prevInlineHeight = lineBox.height;
                         break;
                     }
@@ -224,15 +256,6 @@ namespace layout {
         }
 
         totalWidth = std::max(currentTotalWidth, totalWidth);
-
-        const auto* resolvedPaddingTop = std::get_if<float>(&sizeResult.padding.top);
-        const auto* resolvedPaddingRight = std::get_if<float>(&sizeResult.padding.right);
-        const auto* resolvedPaddingBottom = std::get_if<float>(&sizeResult.padding.bottom);
-        const auto* resolvedPaddingLeft = std::get_if<float>(&sizeResult.padding.left);
-        const auto* resolvedBorderTop = std::get_if<float>(&sizeResult.border.top);
-        const auto* resolvedBorderRight = std::get_if<float>(&sizeResult.border.right);
-        const auto* resolvedBorderBottom = std::get_if<float>(&sizeResult.border.bottom);
-        const auto* resolvedBorderLeft = std::get_if<float>(&sizeResult.border.left);
 
         for (auto& boxFragment : lr.boxFragments) {
             boxFragment.computedPaddingBox.x = boxFragment.computedBox.x;
@@ -326,7 +349,8 @@ namespace layout {
 
         lr.atomOffsets = atomOffsets;
 
-        lr.siblingCursor = newCursor;
+        siblingCursor.y = newCursor.y;
+        lr.siblingCursor = siblingCursor;
 
         lr.edgeIntent = {
             .edgeDisplayMode = Display::Inline,

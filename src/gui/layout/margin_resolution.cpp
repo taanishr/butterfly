@@ -86,7 +86,8 @@ namespace tree {
 
             LayoutInput li{
                 .position = position,
-                .display = display,
+                .display = node->shared.display,
+                .computedDisplay = display,
                 .marginTop = marginTop,
                 .marginRight = marginRight,
                 .marginBottom = marginBottom,
