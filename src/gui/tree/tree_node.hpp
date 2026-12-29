@@ -238,6 +238,7 @@ namespace tree {
     };
 
     std::vector<TreeNode*> collectAllNodes(TreeNode* root);
+    void clearDirty(TreeNode* node, DirtyBits bits);
     void assignPaintOrderIndices(TreeNode* node, uint64_t& index);
     void collectInFlowMembers(TreeNode* node, PaintLayer layer, std::vector<StackingMember>& members, std::vector<TreeNode*>& deferred);
     void collectStackingMembers(TreeNode* node, PaintLayer layer, std::vector<StackingMember>& members);

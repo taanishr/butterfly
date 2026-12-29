@@ -22,7 +22,6 @@ namespace tree {
 
     void RenderTree::markDirty(std::source_location source) {
         needsUpdate = true;
-        pendingFrameBufferWrites = MaxOutstandingFrameCount;
         renderOrderDirty = true;
         instrumentation::recordRenderOrderInvalidation(
             std::to_underlying(instrumentation::RenderOrderReason::FullTreeDirty)
@@ -61,11 +60,6 @@ namespace tree {
               instrumentation::FrameReason::FrameInfoChanged
           );
       }
-      if (pendingFrameBufferWrites > 0) {
-          reasons |= std::to_underlying(
-              instrumentation::FrameReason::PendingBufferWrites
-          );
-      }
 
       instrumentation::recordFrameDecision(reasons);
       return reasons != 0;
@@ -75,7 +69,6 @@ namespace tree {
         if (!node || bits == DirtyBits::None) return;
 
         needsUpdate = true;
-        pendingFrameBufferWrites = MaxOutstandingFrameCount;
 
         if (hasDirty(bits, DirtyBits::PaintOrder)) {
             renderOrderDirty = true;
@@ -165,12 +158,10 @@ namespace tree {
         return DirtyBits::None;
     }
 
-    void RenderTree::clearDirty(TreeNode* node) {
+    void RenderTree::scheduleAnimations(TreeNode* node) {
         if (!node) return;
-        node->dirtySelf = DirtyBits::None;
-        node->dirtySubtree = DirtyBits::None;
         for (auto& child : node->children) {
-            clearDirty(child.get());
+            scheduleAnimations(child.get());
         }
 
         DirtyBits sticky = DirtyBits::None;
@@ -317,7 +308,6 @@ namespace tree {
 
         bool frameInfoChanged = isFrameInfoChanged(frameInfo);
         if (frameInfoChanged) {
-            pendingFrameBufferWrites = MaxOutstandingFrameCount;
             if (auto root = getRoot()) {
                 markSubtreeDirty(root, allPhaseDirtyBits());
             }
@@ -327,7 +317,7 @@ namespace tree {
             );
         }
 
-        if (!needsUpdate && !frameInfoChanged && pendingFrameBufferWrites == 0) {
+        if (!needsUpdate && !frameInfoChanged) {
             return;
         }
 
@@ -418,12 +408,7 @@ namespace tree {
             finalizePhase(root, rootConstraints);
         }
 
-        if (pendingFrameBufferWrites > 0) {
-            pendingFrameBufferWrites--;
-        }
-        if (pendingFrameBufferWrites == 0) {
-            clearDirty(root);
-        }
+        scheduleAnimations(root);
 
         publishSnapshot();
     }
@@ -485,6 +470,8 @@ namespace tree {
             auto result = atomizePhase(node->children[i].get(), childConstraints);
             if (!result) return result;
         }
+
+        clearDirty(node, DirtyBits::Atomize);
         return {};
     }
 
@@ -687,8 +674,7 @@ namespace tree {
             resolveBoxStructure(tree, child.get());
         }
 
-        node->dirtySelf &= ~DirtyBits::Fixup;
-        node->dirtySubtree &= ~DirtyBits::Fixup;
+        clearDirty(node, DirtyBits::Fixup);
     }
 
     void RenderTree::fixupPhase(TreeNode* node) {
@@ -1071,6 +1057,7 @@ namespace tree {
 
         if (mutate) {
             node->layout = output;
+            clearDirty(node, DirtyBits::Layout);
             node->dirtySelf |= DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
         }
 
@@ -1507,6 +1494,7 @@ namespace tree {
             }
         }, result.layout);
 
+        clearDirty(node, DirtyBits::PostLayout);
         node->dirtySelf |= DirtyBits::Place | DirtyBits::Finalize;
     }
     
@@ -1528,6 +1516,8 @@ namespace tree {
         for (auto& child : node->children) {
             placePhase(child.get(), frameInfo, constraints);
         }
+
+        clearDirty(node, DirtyBits::Place);
     }
 
     void RenderTree::finalizePhase(TreeNode* node, Constraints& constraints) {
@@ -1566,6 +1556,8 @@ namespace tree {
         for (auto& child : node->children) {
             finalizePhase(child.get(), childConstraints);
         }
+
+        clearDirty(node, DirtyBits::Finalize);
     }
 
     TreeNode* RenderTree::hitTestRecursive(TreeNode* node, simd_float2 point) {

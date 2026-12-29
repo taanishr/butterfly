@@ -16,6 +16,11 @@ namespace tree {
         return nodes;
     }
 
+    void clearDirty(TreeNode* node, DirtyBits bits) {
+        node->dirtySelf &= ~bits;
+        node->dirtySubtree &= ~bits;
+    }
+
     // paint orders mostly used to skip recursion in hit testing (much faster to do there)
     void assignPaintOrderIndices(TreeNode* node, uint64_t& index) {
         if (!node) {
@@ -27,6 +32,7 @@ namespace tree {
             assignPaintOrderIndices(child.get(), index);
         }
         node->paintPostorderIndex = index++;
+        clearDirty(node, DirtyBits::PaintOrder);
     }
 
     void collectInFlowMembers(TreeNode* node, PaintLayer layer, std::vector<StackingMember>& members, std::vector<TreeNode*>& deferred) {

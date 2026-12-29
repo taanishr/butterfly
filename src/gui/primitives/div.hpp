@@ -245,7 +245,7 @@ namespace elements {
 
             // finish allocating atom
             Atom atom;
-            atom.atomBufferHandle = fragment.fragmentStorage.atomsBuffer.getBufferHandle(0);
+            atom.atomBufferHandle = fragment.fragmentStorage.atomsBuffer.getBufferHandle();
             atom.offset = 0;
             atom.length = bufferLen;
             atoms.push_back(atom);
@@ -278,7 +278,7 @@ namespace elements {
 
                 // finish allocating atom
                 Atom atom;
-                atom.atomBufferHandle = fragment.fragmentStorage.atomsBuffer.getBufferHandle(0);
+                atom.atomBufferHandle = fragment.fragmentStorage.atomsBuffer.getBufferHandle();
                 atom.offset = 0;
                 atom.length = 4*sizeof(DivPoint);
                 atom.width = width;
@@ -310,7 +310,7 @@ namespace elements {
             // make the actual placement
             for (int i = 0; i < offsets.size(); ++i) {
                 placements.push_back({
-                    .placementBufferHandle = fragment.fragmentStorage.placementsBuffer.getBufferHandle(0),
+                    .placementBufferHandle = fragment.fragmentStorage.placementsBuffer.getBufferHandle(),
                     .x = offsets[i].x,
                     .y = offsets[i].y
                 });
@@ -472,14 +472,14 @@ namespace elements {
             encoder->setRenderPipelineState(pipeline);
             
             // vertex buffers
-            auto atomBuf = fragment.fragmentStorage.atomsBuffer.getBuffer(ctx.frameIndex);
-            auto atomPlacementBuf = fragment.fragmentStorage.placementsBuffer.getBuffer(ctx.frameIndex);
+            auto atomBuf = fragment.fragmentStorage.atomsBuffer.getBuffer();
+            auto atomPlacementBuf = fragment.fragmentStorage.placementsBuffer.getBuffer();
             auto frameInfoBuf = ctx.frameInfoBuffer.get();
             
             // fragment buffers
-            auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBuffer(ctx.frameIndex);
-            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBuffer(ctx.frameIndex);
-            auto fragmentsBuf = fragment.fragmentStorage.fragmentsBuffer.getBuffer(ctx.frameIndex);
+            auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBuffer();
+            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBuffer();
+            auto fragmentsBuf = fragment.fragmentStorage.fragmentsBuffer.getBuffer();
 
             encoder->setVertexBuffer(atomBuf, 0, 0);
             encoder->setVertexBuffer(atomPlacementBuf, 0, 1);

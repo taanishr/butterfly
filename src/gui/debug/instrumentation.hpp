@@ -42,8 +42,7 @@ namespace instrumentation {
     enum class FrameReason : uint8_t {
         None = 0,
         Mutation = 1 << 0,
-        FrameInfoChanged = 1 << 1,
-        PendingBufferWrites = 1 << 2
+        FrameInfoChanged = 1 << 1
     };
 
     enum class DirtyPropagation : uint8_t {

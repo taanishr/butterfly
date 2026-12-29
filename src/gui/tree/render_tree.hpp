@@ -90,14 +90,11 @@ namespace tree {
         SnapshotChannel snapshotChannel;
     private:
         bool isFrameInfoChanged(const FrameInfo& frameInfo) const;
-        void clearDirty(TreeNode* node);
+        void scheduleAnimations(TreeNode* node);
         bool subtreeHasDirty(TreeNode* node, DirtyBits bits) const;
         const std::vector<TreeNode*>& sortedRenderOrder();
 
         bool needsUpdate{true};
-        // Retain dirty bits briefly after a mutation so every FrameBufferedBuffer slot
-        // receives the new retained data before the node becomes clean.
-        uint64_t pendingFrameBufferWrites{MaxOutstandingFrameCount};
         std::optional<FrameInfo> lastFrameInfo;
         uint64_t layoutGeneration{0};
         bool renderOrderDirty{true};
