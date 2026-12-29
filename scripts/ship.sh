@@ -56,6 +56,8 @@ EOF
     exit 1
 }
 
+# Options may appear before or after the command and example.
+POSITIONAL=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --debug-ui)
@@ -86,18 +88,21 @@ while [[ $# -gt 0 ]]; do
             ;;
         --)
             shift
+            POSITIONAL+=("$@")
             break
             ;;
         -*)
             usage
             ;;
         *)
-            break
+            POSITIONAL+=("$1")
+            shift
             ;;
     esac
 done
 
-[[ $# -eq 1 || $# -eq 2 ]] || usage
+[[ ${#POSITIONAL[@]} -eq 1 || ${#POSITIONAL[@]} -eq 2 ]] || usage
+set -- "${POSITIONAL[@]}"
 COMMAND="$1"
 EXAMPLE="${2:-layout_test_scenes}"
 
