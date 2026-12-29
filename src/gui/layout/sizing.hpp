@@ -10,6 +10,8 @@
 #include <unordered_map>
 #include <variant>
 
+// requesters pass context as a SizeSpec request + constraints to evaulator that centrally evaluates size. this code codifies that
+
 using SizeState = std::variant<std::monostate, style::Size, float, style::SizeError>;
 
 struct SizePair {
@@ -70,20 +72,7 @@ namespace style {
     enum class Position;
 }
 
-// existing problem with current Size
-// the current Size is a good descriptor of what the Size is
-// but internally, everything should be rerpesented in pixel space
-// resolved size is a bad name; ill consider renaming it smth else
 using style::SizeError;
-
-// requesters pass context as a SizeSpec request + constraints to evaulator
-/*
-    things a req should include:
-    1) do you want intrinsic SizeSpecs back? (yes/no)
-    2) what is the content width?
-    3) what is the specified SizeSpec you want? 
-    4) is there a parent override?
-*/
 
 // optional vs none
 // this acts more like an override for the type of req you want (instead of relying on the automated path)
@@ -188,64 +177,6 @@ struct SizeResult {
     std::optional<IntrinsicResult> heightIntrinsicSizes;
 };
 
-// resolve preferred width and height
-// top level
-
-// sizing operations to consider
-
-// specified
-// resolve width
-//   - specified or intrinsic
-//   - automatic from opposing insets
-//   - automatic using available size
-//   - automatic using content size
-// resolve height
-//   - specified or intrinsic
-//   - automatic from opposing insets
-//   - automatic using available size
-//   - automatic using content size
-
-// intrinsic:
-// intrinsic width (min, max, fit content)
-// intrinsic height (min, max, fit content)
-// intrinsic height given set width (previously resolved)
-// unknown/skip: intrinsic width based on resolved height: unlikely / nonexistent
-
-// min/max:
-// resolve min/max width (based on intrinsic / specified)
-// resolve min/max height (based on intrinsic / specified)
-
-// clamp min/max
-// clamp width according to min/max
-// clamp height according to min/max
-
-// aspect ratio:
-// determine width from resolved height
-// determine height from resolved width
-
-// isolating text from this 
-// something has to leak; line breaking requires necessary info about the content request
-// however, I can *probably* make a new struct to hide this
-
-// guarding against recursion:
-// active boolean for width and height intrinsic requests? default to false?
-
-
-// IMPL
-
-// given a set of rules, resolve the width and height
-// specified
-// resolve width
-//   - specified or intrinsic
-//   - automatic from opposing insets
-//   - automatic using available size
-//   - automatic using content size
-// resolve height
-//   - specified or intrinsic
-//   - automatic from opposing insets
-//   - automatic using available size
-//   - automatic using content size
-// needs to be imbued with ctx
 auto resolveWidth(const SizeState& size, SizeRequest& req, const std::optional<IntrinsicResult>& intrinsic) -> SizeState;
 auto resolveHeight(const SizeState& size, SizeRequest& req, const std::optional<IntrinsicResult>& intrinsic) -> SizeState;
 

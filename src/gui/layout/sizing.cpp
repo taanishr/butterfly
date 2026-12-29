@@ -133,21 +133,6 @@ auto calculateSize(const SizeState& size, const SizeState& available) -> SizeSta
     }, size);
 }
 
-// IMPL
-
-// given a set of rules, resolve the width and height
-// specified
-// resolve width
-//   - specified or intrinsic
-//   - automatic from opposing insets
-//   - automatic using available size
-//   - automatic using border box size
-// resolve height
-//   - specified or intrinsic
-//   - automatic from opposing insets
-//   - automatic using available size
-//   - automatic using border box size
-// needs to be imbued with ctx
 auto resolveWidth(const SizeState& size, SizeRequest& req, const std::optional<IntrinsicResult>& intrinsic) -> SizeState {
     // run size through a calculate size pass (maybe avail too)
     SizeState resolved = calculateSize(size, req.available.width);
@@ -193,28 +178,6 @@ auto resolveWidth(const SizeState& size, SizeRequest& req, const std::optional<I
         if (!availableWidth) {
             return available;
         }
-
-        // this is all inner box nonsense....
-        // SizeState paddingLeft = calculateSize(req.paddingLeft, req.available.width);
-        // const auto* resolvedPaddingLeft = std::get_if<float>(&paddingLeft);
-
-        // if (!resolvedPaddingLeft) {
-        //     return paddingLeft;
-        // }
-
-        // SizeState paddingRight = calculateSize(req.paddingRight, req.available.width);
-        // const auto* resolvedPaddingRight = std::get_if<float>(&paddingRight);
-
-        // if (!resolvedPaddingRight) {
-        //     return paddingRight;
-        // }
-
-        // SizeState borderWidth = calculateSize(req.borderWidth, req.available.width);
-        // const auto* resolvedBorderWidth = std::get_if<float>(&borderWidth);
-
-        // if (!resolvedBorderWidth) {
-        //     return borderWidth;
-        // }
 
         float automaticWidth = *availableWidth
             - req.margins.left

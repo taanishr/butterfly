@@ -24,12 +24,6 @@
 // how are frames going to work?
 
 namespace transport {
-    // enum class FrameDomain {
-    //     Shared, // same process; diff threads
-    //     Interprocess, // inter process communication
-    // };
-
-
     // header for frames
     struct Header {
         uint32_t length;

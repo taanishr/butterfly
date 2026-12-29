@@ -955,67 +955,8 @@ namespace tree {
             childConstraints.scrollport = constraints.scrollport;
         }
 
-        /*
-            the arch problem
-            producers:
-                - computedBox (text)
-                - border box size (divs)
-                - child contributions
-            when to collect:
-                - always?
-                - when requested
-
-            when to collect:
-                - I think the target is clear: when requested
-
-            what to collection:
-                I am fine with border box size and child contributions
-                I am NOT fine with the computed box
-
-                my plan to unify these would probably be:
-                    initialization:
-                    if border box size:
-                        use border box size
-                    else:
-                        use whatever the layout pass derived
-                    
-                    then during normal pass:
-                        collect child intrinsic contributions
-
-                    make intrinsic sizes truly optional: because they get initialized with 0.0f along both axes:
-                        minimumContent = 0.0f;
-                        maximumContent = 0.0f;
-
-                        these always resolve to a value; that is a *problem*
-
-                        gate initialization between a size request check
-
-                        by doing this; we can also get rid of the correction based on whether or not a node *has children*
-                    
-                problem: how does text communicate its intrinsic sizes?
-                    - evaluate size call: 
-                        - literally not possible; evaluate size has a different job
-                    - layout = node->element->layout(constraints, node->shared, measured, atomized, resizeResult);
-                        - this would only get *conditionally filled*
-                        - block has no meaningful value to populate here.
-
-                further design distnctions:
-                    I want to describe layout modes as first class vs second class
-
-                    first class: block and inline
-                        every node gets laid out by itself as block or inline
-                        these modes size their container AND define how to place children
-
-                    second class: so far, flex and grid
-                        these layout modes do not define how the container is sized; they define how the container places its children
-                        these are subsets of first class sizing modes
-
-            because of the new *centralized* sizing resolver
-            we dont need to actually run resize; it will run resize itself when it needs the values
-        */
-
         std::optional<IntrinsicSizes> intrinsicResult;
-
+        
         auto display = node->getDisplay();
 
         switch (display) {

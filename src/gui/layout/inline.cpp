@@ -50,29 +50,6 @@ namespace layout {
         bool isLtr = constraints.inheritedProperties.direction == Direction::ltr;
         bool placedByParent = constraints.parentDisplay == Display::Flex || constraints.parentDisplay == Display::Grid;
         size_t prevLineBoxIndex = -1;
-
-        /*
-            there is a few conflicts
-            1) this returns the line box derived size
-            2) inline boxes get initialized with the actual min and max possible line box width
-            3) line box derived size can disagree with the actual min and max possible line box width
-            4) that isn't a problem; its completely expected
-            5) but it screws up intrinsic measurement
-            6) one idea: get rid of the *disagreement*
-            7) but the problem is, then cyclical dependencies
-            8) but I cant think of a good reason as to why text should even contribute a size... huh? Why does it matter per element
-            9) lol what was the point of this collect 
-
-        */
-
-        /*
-            unfortunately: inline still needs to collect *this sizing info*
-            this breaks the necessary split I wanted
-            but kind of derives an interesting split
-            that carries with flex
-            direct content sizing -> handled by layout
-            finalizing the actual size of an object -> handled by evaluate size
-        */
         auto lineFragments = constraints.inlineFormatting.lineFragments();
         auto lineBoxes = constraints.inlineFormatting.lineBoxes();
 

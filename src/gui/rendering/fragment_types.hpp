@@ -6,19 +6,7 @@
 //
 
 #pragma once
-#include <vector>
 #include "buffer_allocator.hpp"
-
-// idea of a drawable
-// Drawables create vector<Atom>; they generate the unpositioned base units
-    // Atoms share a local position buffer
-    // each atom thus has the same buffer handle and specifies offset + length
-    // each atom also stores width + height
-    // FragmentTemplate is a convenient wrapper over this with instrinsics (e.g. width/height)
-
-// Layout engine
-// Transforms Fragment Template into Placed Fragment Template
-    // loops over atoms; places each one individually
 
 struct Atom {
     Atom():
