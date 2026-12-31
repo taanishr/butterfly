@@ -42,7 +42,7 @@ namespace Allocator {
             // if mtl buffer allocation fails, then return 
 
         }else {
-            free_block = *maybe_free_block;
+            free_block = maybe_free_block;
         }
 
         auto [actual_fl, actual_sl] = mapping_insert(free_block->size);
@@ -204,7 +204,7 @@ namespace Allocator {
     }
 
     template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
-    auto TLSFAllocator<T,N,M,A,MinRemainder>::find_suitable_block(std::size_t fl, std::size_t sl) -> std::expected<Block*, FSB_Error> {
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::find_suitable_block(std::size_t fl, std::size_t sl) -> Block* {
         std::size_t non_empty_fl = 0;
         std::size_t non_empty_sl = 0;
 
@@ -214,13 +214,13 @@ namespace Allocator {
             non_empty_fl = fl;
         }else {
             if (fl == N - 1) {
-                return std::unexpected(FSB_Error::NoSuitableBlock);
+                return nullptr;
             }
 
             auto tmp_fl_bitmap = fl_bitmap & (std::numeric_limits<bitmap_type>::max() << (fl + 1));
 
             if (tmp_fl_bitmap == 0) {
-                return std::unexpected(FSB_Error::NoSuitableBlock);
+                return nullptr;
             }
 
             non_empty_fl = ffs(tmp_fl_bitmap);
