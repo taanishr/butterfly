@@ -1,19 +1,22 @@
 #include "allocator.hpp"
 #include <bit>
+#include <concepts>
 #include <cstddef>
 #include <limits>
 
 namespace Allocator {
     // find first (bit) set, 0 indexed (unlike real ffs impls)
-    inline size_t ffs(size_t n) {
+    template <std::unsigned_integral U>
+    constexpr std::size_t ffs(U n) {
         return n ? std::countr_zero(n) : 0;
-    };
+    }
 
 
     // find last (bit) set, 0 indexed (unlike real fls impls)
-    inline size_t fls(size_t n) {
+    template <std::unsigned_integral U>
+    constexpr std::size_t fls(U n) {
         return std::bit_width(n) - 1;
-    };
+    }
 
 
     template <typename T, typename Allocator>
@@ -22,8 +25,8 @@ namespace Allocator {
         // return span starting at base + block.offset, with size block.size
     }
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::malloc(size_t size) -> std::expected<Allocation<T, TLSFAllocator>, MallocError> {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::malloc(size_type size) -> std::expected<Allocation<T, TLSFAllocator>, MallocError> {
         if (size > MAX_REQUEST) {
             return std::unexpected(MallocError::RequestTooLarge);
         }
@@ -45,7 +48,7 @@ namespace Allocator {
         auto [actual_fl, actual_sl] = mapping_insert(free_block->size);
         remove_block(free_block, actual_fl, actual_sl);
 
-        if (free_block->size - size > SPLIT_SIZE_THRESHOLD) {
+        if (free_block->size - size >= MinRemainder) {
             Block* remaining_block = nullptr;
             try {
                 remaining_block = split(free_block, size);
@@ -60,41 +63,41 @@ namespace Allocator {
         return Allocation<T, TLSFAllocator>{chunks[free_block->chunk_index], free_block};
     }
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::free(Allocation<T, TLSFAllocator> alloc) -> void {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::free(Allocation<T, TLSFAllocator> alloc) -> void {
         auto merged_block = merge_prev(alloc.block);
         merged_block = merge_next(merged_block);
         auto [fl, sl] = mapping_insert(merged_block->size);
         insert_block(merged_block, fl, sl);
     }
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::mapping_insert(size_t r) -> std::pair<size_t, size_t> {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::mapping_insert(size_type r) -> std::pair<std::size_t, std::size_t> {
         if (r < SMALL_BLOCK_THRESHOLD) {
             return {0, r / A};
         }
         auto fl = fls(r);
         // equiv to (r - 2^fl) / 2^(fl - J).
         // numerator removes the base of the range, denom is the width of each subdiv
-        auto sl = (r >> (fl - J)) - (size_t{1} << J);
+        auto sl = (r >> (fl - J)) - (size_type{1} << J);
         return {fl, sl};
     }
     
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::mapping_search(size_t& r) -> std::pair<size_t, size_t> {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::mapping_search(size_type& r) -> std::pair<std::size_t, std::size_t> {
         if (r < SMALL_BLOCK_THRESHOLD) {            
             return {0, r / A};
         }
         // round up to start of subdivision
-        auto sdw = (size_t{1} << (fls(r) - J));
+        auto sdw = (size_type{1} << (fls(r) - J));
         r = ((r + sdw - 1) / sdw) * sdw;
         auto fl = fls(r);
-        auto sl = (r >> (fl - J)) - (size_t{1} << J);
+        auto sl = (r >> (fl - J)) - (size_type{1} << J);
         return {fl, sl};
     }
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::insert_block(Block* block, size_t fl, size_t sl) -> void {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::insert_block(Block* block, std::size_t fl, std::size_t sl) -> void {
         auto& head = free_lists[fl][sl];
 
         block->prev_free = nullptr;
@@ -107,17 +110,17 @@ namespace Allocator {
 
         head = block;
 
-        fl_bitmap |= size_t{1} << fl;
-        sl_bitmaps[fl] |= size_t{1} << sl;
+        fl_bitmap |= bitmap_type{1} << fl;
+        sl_bitmaps[fl] |= bitmap_type{1} << sl;
     }
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::remove_block(Block* block, size_t fl, size_t sl) -> void {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::remove_block(Block* block, std::size_t fl, std::size_t sl) -> void {
         if (!block->prev_free && !block->next_free) {
             free_lists[fl][sl] = nullptr;
-            sl_bitmaps[fl] &= ~(size_t{1} << sl);
+            sl_bitmaps[fl] &= ~(bitmap_type{1} << sl);
             if (sl_bitmaps[fl] == 0) {
-                fl_bitmap &= ~(size_t{1} << fl);
+                fl_bitmap &= ~(bitmap_type{1} << fl);
             }
         }else {
             auto prev_block = block->prev_free;
@@ -141,8 +144,8 @@ namespace Allocator {
         block->free = false;
     }
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::split(Block* block, size_t size) -> Block* {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::split(Block* block, size_type size) -> Block* {
         // create new block
         auto new_block =blocks.new_object<Block>();
         new_block->size = block->size - size;
@@ -165,8 +168,8 @@ namespace Allocator {
     }
 
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::merge(Block* block_1, Block* block_2) -> Block* {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::merge(Block* block_1, Block* block_2) -> Block* {
         block_1->size = block_1->size + block_2->size;
         block_1->next_phys = block_2->next_phys;
         if (block_2->next_phys) {
@@ -176,8 +179,8 @@ namespace Allocator {
         return block_1;
     }
     
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::merge_prev(Block* block) -> Block* {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::merge_prev(Block* block) -> Block* {
         auto new_block = block;
         auto prev_block = block->prev_phys;
         if (prev_block && prev_block->free) {
@@ -188,8 +191,8 @@ namespace Allocator {
         return new_block;
     }
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::merge_next(Block* block) -> Block* {
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::merge_next(Block* block) -> Block* {
         auto new_block = block;
         auto next_block = block->next_phys;
         if (next_block && next_block->free) {
@@ -200,12 +203,12 @@ namespace Allocator {
         return new_block;
     }
 
-    template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::find_suitable_block(size_t fl, size_t sl) -> std::expected<Block*, FSB_Error> {
-        size_t non_empty_fl = 0;
-        size_t non_empty_sl = 0;
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::find_suitable_block(std::size_t fl, std::size_t sl) -> std::expected<Block*, FSB_Error> {
+        std::size_t non_empty_fl = 0;
+        std::size_t non_empty_sl = 0;
 
-        auto tmp_sl_bitmap = sl_bitmaps[fl] & (std::numeric_limits<size_t>::max() << sl);
+        auto tmp_sl_bitmap = sl_bitmaps[fl] & (std::numeric_limits<bitmap_type>::max() << sl);
         if (tmp_sl_bitmap != 0) {
             non_empty_sl = ffs(tmp_sl_bitmap);
             non_empty_fl = fl;
@@ -214,7 +217,7 @@ namespace Allocator {
                 return std::unexpected(FSB_Error::NoSuitableBlock);
             }
 
-            auto tmp_fl_bitmap = fl_bitmap & (std::numeric_limits<size_t>::max() << (fl + 1));
+            auto tmp_fl_bitmap = fl_bitmap & (std::numeric_limits<bitmap_type>::max() << (fl + 1));
 
             if (tmp_fl_bitmap == 0) {
                 return std::unexpected(FSB_Error::NoSuitableBlock);
