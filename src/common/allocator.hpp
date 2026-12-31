@@ -1,3 +1,4 @@
+#pragma once
 
 #include <array>
 #include <bit>
@@ -13,6 +14,9 @@
 namespace Allocator {
     using size_type = std::size_t;
     using bitmap_type = std::uint64_t;
+
+    template <typename T>
+    struct BufferOps;
 
     // Block struct; instead of info being kept at the bounds of an alloc, the metadata is kept in this struct
     // this is a limitation of the cpu/gpu mem split
@@ -31,7 +35,13 @@ namespace Allocator {
 
     template <typename T, typename Allocator>
     struct Allocation {
-        auto data() const -> std::span<std::byte>;
+        auto data() const -> std::span<std::byte> {
+            if (!block) {
+                return {};
+            }
+            return BufferOps<T>::contents(buffer).subspan(block->offset, block->size);
+        }
+
         Allocation(const Allocation&) = delete;
         Allocation& operator=(const Allocation&) = delete;
 
@@ -87,8 +97,8 @@ namespace Allocator {
         static_assert(M <= BITMAP_WIDTH, "M exceeds first-level bitmap capacity");
         static_assert(A <= LAST_FL_SIZE / M, "Alignment exceeds the final subdivision width");
             
-        // where the underlying data exists
-        std::vector<T*> chunks{}; // chunks, where T is something like an MTL::Buffer. T needs specialization for creating a chunk and freeing it
+        BufferOps<T> ops;
+        std::vector<typename BufferOps<T>::owner_type> chunks{};
         
         // blocks (metadata only) are created on the cpu via this allocator
         std::pmr::unsynchronized_pool_resource pool;

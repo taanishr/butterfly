@@ -19,12 +19,6 @@ namespace Allocator {
     }
 
 
-    template <typename T, typename Allocator>
-    auto Allocation<T,Allocator>::data() const -> std::span<std::byte> {
-        // static cast contents to bytes, store as base
-        // return span starting at base + block.offset, with size block.size
-    }
-
     template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
     auto TLSFAllocator<T,N,M,A,MinRemainder>::malloc(size_type size) -> std::expected<Allocation<T, TLSFAllocator>, MallocError> {
         if (size > MAX_REQUEST) {
@@ -60,7 +54,7 @@ namespace Allocator {
             insert_block(remaining_block, remaining_fl, remaining_sl);
         }
 
-        return Allocation<T, TLSFAllocator>{chunks[free_block->chunk_index], free_block};
+        return Allocation<T, TLSFAllocator>{chunks[free_block->chunk_index].get(), free_block};
     }
 
     template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
