@@ -6,6 +6,8 @@
 //
 
 #pragma once
+#include <atomic>
+#include <cstdint>
 #include <semaphore>
 #include "frame_info.hpp"
 #include "gui/layout/layout.hpp"
@@ -53,4 +55,5 @@ public:
 private:
     MTL::CommandQueue* commandQueue;
     std::counting_semaphore<MaxOutstandingFrameCount> frameSemaphore;
+    std::atomic<uint64_t> completedFrame{0};
 };

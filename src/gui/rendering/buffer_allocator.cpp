@@ -94,3 +94,7 @@ void DrawableBufferAllocator::reclaim(uint64_t completedFrame) {
         deferredFrees.pop_front();
     }
 }
+
+void DrawableBufferAllocator::markSubmitted(uint64_t frame) {
+    lastSubmittedFrame = frame;
+}

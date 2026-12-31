@@ -57,6 +57,7 @@ struct DrawableBufferAllocator{
 
     void retire(DrawableAllocation allocation);
     void reclaim(uint64_t completedFrame);
+    void markSubmitted(uint64_t frame);
 
 private:
     static constexpr size_t CHUNK_SIZE = size_t{1} << 20;

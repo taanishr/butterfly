@@ -56,6 +56,7 @@ void Renderer::makeResources()
 }
 
 void Renderer::draw() {
+    ctx.allocator.reclaim(completedFrame.load());
     rootTree.animationManager.advance(std::chrono::duration<double>(clock.now().time_since_epoch()).count());
     auto frameInfo = getFrameInfo();
     auto appliedWrites = rootTree.applyWrites(ctx);
@@ -109,7 +110,9 @@ void Renderer::draw() {
     renderCommandEncoder->endEncoding();
     ctx.frameIndex = frameIndex + 1;
     
-    std::function<void(MTL::CommandBuffer*)> completedHandler = [this](MTL::CommandBuffer* commandBuffer){
+    const uint64_t submission = frameIndex + 1;
+    std::function<void(MTL::CommandBuffer*)> completedHandler = [this, submission](MTL::CommandBuffer* commandBuffer){
+        this->completedFrame.store(submission);
         this->frameSemaphore.release();
     };
 
@@ -117,6 +120,7 @@ void Renderer::draw() {
     commandBuffer->addCompletedHandler(completedHandler);
     commandBuffer->presentDrawable(view->currentDrawable());
     commandBuffer->commit();
+    ctx.allocator.markSubmitted(submission);
     
     autoreleasePool->release();
 }
@@ -149,5 +153,9 @@ Renderer& Renderer::active()
 
 
 Renderer::~Renderer() {
+    for (int i = 0; i < MaxOutstandingFrameCount; ++i) {
+        frameSemaphore.acquire();
+    }
+    frameSemaphore.release(MaxOutstandingFrameCount);
     commandQueue->release();
 }
