@@ -24,6 +24,13 @@ namespace Allocator {
 
     template <typename T, size_t N, size_t M, size_t A>
     auto TLSFAllocator<T,N,M,A>::malloc(size_t size) -> std::expected<Allocation<T, TLSFAllocator>, MallocError> {
+        if (size > MAX_REQUEST) {
+            return std::unexpected(MallocError::RequestTooLarge);
+        }
+
+        // align size to M byte boundary
+        size = (size + (A - 1)) & ~(A - 1);
+
         auto [fl, sl] = mapping_search(size);
         Block* free_block = nullptr;
         auto maybe_free_block = find_suitable_block(fl, sl);
@@ -39,19 +46,22 @@ namespace Allocator {
         remove_block(free_block, actual_fl, actual_sl);
 
         if (free_block->size - size > SPLIT_SIZE_THRESHOLD) {
-            auto remaining_block = split(free_block, size);
+            Block* remaining_block = nullptr;
+            try {
+                remaining_block = split(free_block, size);
+            } catch (const std::bad_alloc&) {
+                insert_block(free_block, actual_fl, actual_sl);
+                return std::unexpected(MallocError::OutOfMemory);
+            }
             auto [remaining_fl, remaining_sl] = mapping_insert(remaining_block->size);
             insert_block(remaining_block, remaining_fl, remaining_sl);
         }
 
-        return Allocation<T, TLSFAllocator> {
-            .block = free_block,
-            .buffer = chunks[free_block->chunk_index]
-        };
+        return Allocation<T, TLSFAllocator>{chunks[free_block->chunk_index], free_block};
     }
 
     template <typename T, size_t N, size_t M, size_t A>
-    auto TLSFAllocator<T,N,M,A>::free(Allocation<T, TLSFAllocator>&& alloc) -> void {
+    auto TLSFAllocator<T,N,M,A>::free(Allocation<T, TLSFAllocator> alloc) -> void {
         auto merged_block = merge_prev(alloc.block);
         merged_block = merge_next(merged_block);
         auto [fl, sl] = mapping_insert(merged_block->size);
@@ -75,7 +85,9 @@ namespace Allocator {
         if (r < SMALL_BLOCK_THRESHOLD) {            
             return {0, r / A};
         }
-        r = r + (size_t{1} << (fls(r) - J)) - 1;
+        // round up to start of subdivision
+        auto sdw = (size_t{1} << (fls(r) - J));
+        r = ((r + sdw - 1) / sdw) * sdw;
         auto fl = fls(r);
         auto sl = (r >> (fl - J)) - (size_t{1} << J);
         return {fl, sl};

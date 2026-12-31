@@ -1,12 +1,10 @@
 
-#include <algorithm>
+#include <span>
 #include <bit>
-#include <bitset>
 #include <cstddef>
 #include <expected>
-#include <list>
-#include <mdspan>
 #include <memory_resource>
+#include <utility>
 #include <vector>
 
 namespace Allocator {
@@ -28,14 +26,26 @@ namespace Allocator {
     template <typename T, typename Allocator>
     struct Allocation {
         auto data() const -> std::span<std::byte>;
-        Allocation& operator=(Allocation) = delete;
-        Allocation allocation(const Allocation&) = delete;
+        Allocation(const Allocation&) = delete;
+        Allocation& operator=(const Allocation&) = delete;
 
-        Allocation& operator=(Allocation&&); // impl
-        Allocation&& allocation(Allocation&); // impl
-    
+        Allocation(Allocation&& other) noexcept:
+            buffer{std::exchange(other.buffer, nullptr)},
+            block{std::exchange(other.block, nullptr)}
+        {}
+
+        Allocation& operator=(Allocation&& other) noexcept {
+            if (this != &other) {
+                buffer = std::exchange(other.buffer, nullptr);
+                block = std::exchange(other.block, nullptr);
+            }
+            return *this;
+        }
     private:
         friend Allocator;
+        Allocation(T* buf, Block* bl):
+            buffer{buf}, block{bl}
+        {};
 
         T* buffer;
         Block* block;
@@ -48,22 +58,28 @@ namespace Allocator {
     template <typename T, size_t N, size_t M, size_t A>
     struct TLSFAllocator {
         static_assert(N > 0, "N must be not be 0");
-        static_assert(M > 0, "M must be not be 0");
-        static_assert((M & (M-1)) == 0, "M must be power of 2");
-        // static assert 2^N and 2^M fit in size_t
+        static_assert(std::has_single_bit(M), "M must be a non-zero power of two");
+        static_assert(std::has_single_bit(A), "A must be a non-zero power of two");
+        static constexpr size_t BITMAP_WIDTH = std::numeric_limits<size_t>::digits;
+        static_assert(N <= BITMAP_WIDTH, "N exceeds first-level bitmap capacity");
+        static_assert(M <= BITMAP_WIDTH, "M exceeds first-level bitmap capacity");
 
         TLSFAllocator(); // initialize first block (whole space), initial T buffers, and bitmap
 
         enum class MallocError {
-            NoSuitableBlock
+            NoSuitableBlock,
+            RequestTooLarge,
+            OutOfMemory
         };
         auto malloc(size_t size) -> std::expected<Allocation<T, TLSFAllocator>, MallocError>;
-        void free(Allocation<T, TLSFAllocator>&& alloc);
+        void free(Allocation<T, TLSFAllocator> alloc); // doesnt take by rvalue ref bc nothing in here forces the move
     private:
         static constexpr size_t SPLIT_SIZE_THRESHOLD = 128; // fixed or paramterized?
         static constexpr size_t J = std::bit_width(M) - 1;
         static constexpr size_t SMALL_BLOCK_THRESHOLD = M * A; // A = byte alignment
-
+        static constexpr size_t LAST_FL_SIZE = size_t{1} << (N - 1);
+        static constexpr size_t MAX_REQUEST = LAST_FL_SIZE + (M - 1) * (LAST_FL_SIZE / M);
+            
         // where the underlying data exists
         std::vector<T*> chunks{}; // chunks, where T is something like an MTL::Buffer. T needs specialization for creating a chunk and freeing it
         
