@@ -15,7 +15,7 @@
 
 using BufferHandle = uint64_t;
 
-using DrawableTLSF = Allocator::TLSFAllocator<MTL::Buffer, 32, 16, 256>;
+using DrawableTLSF = Allocator::TLSFAllocator<MTL::Buffer, 32, 16, 32>;
 using DrawableAllocation = Allocator::Allocation<MTL::Buffer, DrawableTLSF>;
 
 struct DeferredFree {
