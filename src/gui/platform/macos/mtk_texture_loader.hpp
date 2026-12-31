@@ -8,7 +8,7 @@
 #pragma once
 
 #include "swift_object.hpp"
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include <cstdint>
 
 namespace MTKTextures {

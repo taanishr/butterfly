@@ -11,7 +11,7 @@
 #include <cmath>
 #include "freetype.hpp"
 #include "gui/debug/printers.hpp"
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include <vector>
 #include <cstdint>
 

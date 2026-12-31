@@ -8,7 +8,7 @@
 #pragma once
 #include "gui/rendering/fragment_types.hpp"
 #include "gui/debug/printers.hpp"
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include "gui/rendering/frame_info.hpp"
 #include "gui/text/fonts.hpp"
 #include "sizing.hpp"

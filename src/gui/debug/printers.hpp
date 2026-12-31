@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include <iostream>
 #include <print>
 

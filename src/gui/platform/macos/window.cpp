@@ -20,7 +20,7 @@
 #include <objc/message.h>
 #include <objc/objc.h>
 #include <print>
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 
 // refactor objective c into a cleaner interface? maybe a struct with key funcs?
 HandlerState hs {};

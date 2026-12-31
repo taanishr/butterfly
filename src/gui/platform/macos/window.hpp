@@ -8,7 +8,7 @@
 #pragma once
 #include <iostream>
 #include <functional>
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include "gui/rendering/renderer.hpp"
 #include <ApplicationServices/ApplicationServices.h>
 #include <objc/runtime.h>

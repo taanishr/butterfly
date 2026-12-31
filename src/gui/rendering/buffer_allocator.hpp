@@ -6,7 +6,7 @@
 //
 
 #pragma once
-#include "metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include <print>
 
 using BufferHandle = uint64_t;
