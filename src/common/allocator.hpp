@@ -60,10 +60,6 @@ namespace Allocator {
         static_assert(N > 0, "N must be not be 0");
         static_assert(std::has_single_bit(M), "M must be a non-zero power of two");
         static_assert(std::has_single_bit(A), "A must be a non-zero power of two");
-        static constexpr size_t BITMAP_WIDTH = std::numeric_limits<size_t>::digits;
-        static_assert(N <= BITMAP_WIDTH, "N exceeds first-level bitmap capacity");
-        static_assert(M <= BITMAP_WIDTH, "M exceeds first-level bitmap capacity");
-
         TLSFAllocator(); // initialize first block (whole space), initial T buffers, and bitmap
 
         enum class MallocError {
@@ -74,11 +70,16 @@ namespace Allocator {
         auto malloc(size_t size) -> std::expected<Allocation<T, TLSFAllocator>, MallocError>;
         void free(Allocation<T, TLSFAllocator> alloc); // doesnt take by rvalue ref bc nothing in here forces the move
     private:
+        static constexpr size_t BITMAP_WIDTH = std::numeric_limits<size_t>::digits;
         static constexpr size_t SPLIT_SIZE_THRESHOLD = 128; // fixed or paramterized?
         static constexpr size_t J = std::bit_width(M) - 1;
         static constexpr size_t SMALL_BLOCK_THRESHOLD = M * A; // A = byte alignment
         static constexpr size_t LAST_FL_SIZE = size_t{1} << (N - 1);
         static constexpr size_t MAX_REQUEST = LAST_FL_SIZE + (M - 1) * (LAST_FL_SIZE / M);
+
+        static_assert(N <= BITMAP_WIDTH, "N exceeds first-level bitmap capacity");
+        static_assert(M <= BITMAP_WIDTH, "M exceeds first-level bitmap capacity");
+        static_assert(A <= LAST_FL_SIZE / M, "Alignment exceeds the final subdivision width");
             
         // where the underlying data exists
         std::vector<T*> chunks{}; // chunks, where T is something like an MTL::Buffer. T needs specialization for creating a chunk and freeing it
