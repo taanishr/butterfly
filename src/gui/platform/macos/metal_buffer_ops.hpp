@@ -10,8 +10,12 @@ namespace Allocator {
 
         MTL::Device* device = nullptr;
 
+        auto max_size() const -> size_type {
+            return device ? device->maxBufferLength() : 0;
+        }
+
         auto create(size_type size) const -> owner_type {
-            if (!device || size == 0 || size > device->maxBufferLength()) {
+            if (size == 0 || size > max_size()) {
                 return {};
             }
             return NS::TransferPtr(device->newBuffer(size, MTL::ResourceStorageModeShared));
