@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/allocator.hpp"
-#include "metal_imports.hpp"
+#include "gui/rendering/metal_imports.hpp"
 
 namespace Allocator {
     template <>

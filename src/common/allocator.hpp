@@ -84,6 +84,11 @@ namespace Allocator {
             RequestTooLarge,
             OutOfMemory
         };
+        enum class ChunkError {
+            BufferCreationFailed,
+            MetadataAllocationFailed,
+            InvalidChunkSize
+        };
         auto malloc(size_type size) -> std::expected<Allocation<T, TLSFAllocator>, MallocError>;
         void free(Allocation<T, TLSFAllocator> alloc); // doesnt take by rvalue ref bc nothing in here forces the move
     private:
@@ -124,5 +129,6 @@ namespace Allocator {
         auto merge_next(Block* block) -> Block*;
 
         auto find_suitable_block(std::size_t fl, std::size_t sl) -> Block*;
+        auto add_chunk(size_type size) -> std::expected<Block*, ChunkError>;
     };
 }

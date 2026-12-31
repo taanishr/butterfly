@@ -222,4 +222,36 @@ namespace Allocator {
         }
         return free_lists[non_empty_fl][non_empty_sl];
     }
+
+    template <typename T, size_type N, size_type M, size_type A, size_type MinRemainder>
+    auto TLSFAllocator<T,N,M,A,MinRemainder>::add_chunk(size_type size) -> std::expected<Block*, ChunkError> {
+        if (size == 0 || size % A != 0 || size > LAST_FL_SIZE + (LAST_FL_SIZE - 1)) {
+            return std::unexpected(ChunkError::InvalidChunkSize);
+        }
+
+        auto buffer = ops.create(size);
+        if (!buffer) {
+            return std::unexpected(ChunkError::BufferCreationFailed);
+        }
+
+        Block* block = nullptr;
+        try {
+            block = blocks.new_object<Block>();
+            chunks.push_back(std::move(buffer));
+        } catch (const std::bad_alloc&) {
+            if (block) {
+                blocks.delete_object(block);
+            }
+            return std::unexpected(ChunkError::MetadataAllocationFailed);
+        }
+
+        block->chunk_index = chunks.size() - 1;
+        block->offset = 0;
+        block->size = size;
+
+        auto [fl, sl] = mapping_insert(size);
+        insert_block(block, fl, sl);
+
+        return block;
+    }
 }
