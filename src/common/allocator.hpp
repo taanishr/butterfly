@@ -44,6 +44,18 @@ namespace Allocator {
             return BufferOps<T>::contents(buffer).subspan(block->offset, block->size);
         }
 
+        auto get() const -> T* {
+            return buffer;
+        }
+
+        auto offset() const -> size_type {
+            return block ? block->offset : 0;
+        }
+
+        auto capacity() const -> size_type {
+            return block ? block->size : 0;
+        }
+
         Allocation(const Allocation&) = delete;
         Allocation& operator=(const Allocation&) = delete;
 

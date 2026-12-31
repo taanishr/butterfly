@@ -23,7 +23,7 @@ namespace gui {
     UIContext::UIContext(MTL::Device* device, MTK::View* view):
         device{device},
         view{view},
-        allocator{DrawableBufferAllocator{device}},
+        allocator{device},
         layoutEngine{},
         frameInfoBuffer{allocator.allocate(sizeof(FrameInfo))},
         frameIndex{0}
