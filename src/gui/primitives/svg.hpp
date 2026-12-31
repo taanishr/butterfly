@@ -528,19 +528,19 @@ namespace elements {
 
             auto sampler = getSampler();
 
-            auto atomBuf = fragment.fragmentStorage.atomsBuffer.getBuffer();
-            auto atomPlacementBuf = fragment.fragmentStorage.placementsBuffer.getBuffer();
-            auto frameInfoBuf = ctx.frameInfoBuffer.get();
-            auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBuffer();
-            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBuffer();
+            auto atomBuf = fragment.fragmentStorage.atomsBuffer.getBinding();
+            auto atomPlacementBuf = fragment.fragmentStorage.placementsBuffer.getBinding();
+            auto frameInfoBuf = ctx.frameInfoBuffer.binding();
+            auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBinding();
+            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBinding();
 
-            encoder->setVertexBuffer(atomBuf, 0, 0);
-            encoder->setVertexBuffer(atomPlacementBuf, 0, 1);
-            encoder->setVertexBuffer(frameInfoBuf, 0, 2);
-            encoder->setVertexBuffer(uniformsBuf, 0, 3);
+            encoder->setVertexBuffer(atomBuf.buffer, atomBuf.offset, 0);
+            encoder->setVertexBuffer(atomPlacementBuf.buffer, atomPlacementBuf.offset, 1);
+            encoder->setVertexBuffer(frameInfoBuf.buffer, frameInfoBuf.offset, 2);
+            encoder->setVertexBuffer(uniformsBuf.buffer, uniformsBuf.offset, 3);
 
-            encoder->setFragmentBuffer(uniformsBuf, 0, 0);
-            encoder->setFragmentBuffer(clipsBuf, 0, 1);
+            encoder->setFragmentBuffer(uniformsBuf.buffer, uniformsBuf.offset, 0);
+            encoder->setFragmentBuffer(clipsBuf.buffer, clipsBuf.offset, 1);
 
             if (fragment.fragmentStorage.activeTexture) {
                 encoder->setFragmentTexture(fragment.fragmentStorage.activeTexture.get(), 0);

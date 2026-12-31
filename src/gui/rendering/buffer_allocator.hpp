@@ -25,14 +25,18 @@ struct DeferredFree {
 
 struct DrawableBufferAllocator;
 
+struct BufferBinding {
+    MTL::Buffer* buffer;
+    size_t offset;
+};
+
 struct DrawableBuffer {
     DrawableBufferAllocator* allocator;
     BufferHandle bufferId;
     DrawableAllocation allocation;
 
     BufferHandle handle();
-    MTL::Buffer* get();
-    size_t offset() const;
+    BufferBinding binding() const;
     size_t capacity() const;
     std::span<std::byte> data() const;
 

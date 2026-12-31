@@ -19,12 +19,8 @@ BufferHandle DrawableBuffer::handle() {
     return bufferId;
 }
 
-MTL::Buffer* DrawableBuffer::get() {
-    return allocation.get();
-}
-
-size_t DrawableBuffer::offset() const {
-    return allocation.offset();
+BufferBinding DrawableBuffer::binding() const {
+    return {allocation.get(), allocation.offset()};
 }
 
 size_t DrawableBuffer::capacity() const {
