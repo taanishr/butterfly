@@ -1,0 +1,216 @@
+#include "allocator.hpp"
+#include <bit>
+#include <cstddef>
+#include <limits>
+
+namespace Allocator {
+    // find first (bit) set, 0 indexed (unlike real ffs impls)
+    inline size_t ffs(size_t n) {
+        return n ? std::countr_zero(n) : 0;
+    };
+
+
+    // find last (bit) set, 0 indexed (unlike real fls impls)
+    inline size_t fls(size_t n) {
+        return std::bit_width(n) - 1;
+    };
+
+
+    template <typename T, typename Allocator>
+    auto Allocation<T,Allocator>::data() const -> std::span<std::byte> {
+        // static cast contents to bytes, store as base
+        // return span starting at base + block.offset, with size block.size
+    }
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::malloc(size_t size) -> std::expected<Allocation<T, TLSFAllocator>, MallocError> {
+        auto [fl, sl] = mapping_search(size);
+        Block* free_block = nullptr;
+        auto maybe_free_block = find_suitable_block(fl, sl);
+        if (!maybe_free_block) {
+            // allocate a new mtl buffer
+            // if mtl buffer allocation fails, then return 
+
+        }else {
+            free_block = *maybe_free_block;
+        }
+
+        auto [actual_fl, actual_sl] = mapping_insert(free_block->size);
+        remove_block(free_block, actual_fl, actual_sl);
+
+        if (free_block->size - size > SPLIT_SIZE_THRESHOLD) {
+            auto remaining_block = split(free_block, size);
+            auto [remaining_fl, remaining_sl] = mapping_insert(remaining_block->size);
+            insert_block(remaining_block, remaining_fl, remaining_sl);
+        }
+
+        return Allocation<T, TLSFAllocator> {
+            .block = free_block,
+            .buffer = chunks[free_block->chunk_index]
+        };
+    }
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::free(Allocation<T, TLSFAllocator>&& alloc) -> void {
+        auto merged_block = merge_prev(alloc.block);
+        merged_block = merge_next(merged_block);
+        auto [fl, sl] = mapping_insert(merged_block->size);
+        insert_block(merged_block, fl, sl);
+    }
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::mapping_insert(size_t r) -> std::pair<size_t, size_t> {
+        if (r < SMALL_BLOCK_THRESHOLD) {
+            return {0, r / A};
+        }
+        auto fl = fls(r);
+        // equiv to (r - 2^fl) / 2^(fl - J).
+        // numerator removes the base of the range, denom is the width of each subdiv
+        auto sl = (r >> (fl - J)) - (size_t{1} << J);
+        return {fl, sl};
+    }
+    
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::mapping_search(size_t& r) -> std::pair<size_t, size_t> {
+        if (r < SMALL_BLOCK_THRESHOLD) {            
+            return {0, r / A};
+        }
+        r = r + (size_t{1} << (fls(r) - J)) - 1;
+        auto fl = fls(r);
+        auto sl = (r >> (fl - J)) - (size_t{1} << J);
+        return {fl, sl};
+    }
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::insert_block(Block* block, size_t fl, size_t sl) -> void {
+        auto& head = free_lists[fl][sl];
+
+        block->prev_free = nullptr;
+        block->next_free = head;
+        block->free = true;
+
+        if (head) {
+            head->prev_free = block;
+        }
+
+        head = block;
+
+        fl_bitmap |= size_t{1} << fl;
+        sl_bitmaps[fl] |= size_t{1} << sl;
+    }
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::remove_block(Block* block, size_t fl, size_t sl) -> void {
+        if (!block->prev_free && !block->next_free) {
+            free_lists[fl][sl] = nullptr;
+            sl_bitmaps[fl] &= ~(size_t{1} << sl);
+            if (sl_bitmaps[fl] == 0) {
+                fl_bitmap &= ~(size_t{1} << fl);
+            }
+        }else {
+            auto prev_block = block->prev_free;
+            if (prev_block) {
+                prev_block->next_free = block->next_free;
+            }
+
+            auto next_block = block->next_free;
+            if (next_block) {
+                next_block->prev_free = prev_block;
+            }
+
+            // update head if block was head
+            if (!prev_block) {
+                free_lists[fl][sl] = next_block;
+            }
+        }
+
+        block->prev_free = nullptr;
+        block->next_free = nullptr;
+        block->free = false;
+    }
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::split(Block* block, size_t size) -> Block* {
+        // create new block
+        auto new_block =blocks.new_object<Block>();
+        new_block->size = block->size - size;
+        new_block->chunk_index = block->chunk_index;
+        new_block->offset = block->offset + size;
+        new_block->free = true;
+        new_block->prev_phys = block;
+
+        auto next_block = block->next_phys;
+        if (next_block) {
+            next_block->prev_phys = new_block;
+            new_block->next_phys = next_block;
+        }
+
+        // update old block metadata
+        block->size = size;
+        block->next_phys = new_block;
+
+        return new_block;
+    }
+
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::merge(Block* block_1, Block* block_2) -> Block* {
+        block_1->size = block_1->size + block_2->size;
+        block_1->next_phys = block_2->next_phys;
+        if (block_2->next_phys) {
+            block_2->next_phys->prev_phys = block_1;
+        }
+        blocks.delete_object(block_2);
+        return block_1;
+    }
+    
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::merge_prev(Block* block) -> Block* {
+        auto new_block = block;
+        auto prev_block = block->prev_phys;
+        if (prev_block && prev_block->free) {
+            auto [fl, sl] = mapping_insert(prev_block->size);
+            remove_block(prev_block, fl, sl);
+            new_block = merge(prev_block, block);
+        }
+        return new_block;
+    }
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::merge_next(Block* block) -> Block* {
+        auto new_block = block;
+        auto next_block = block->next_phys;
+        if (next_block && next_block->free) {
+            auto [fl,sl] = mapping_insert(next_block->size);
+            remove_block(next_block, fl, sl);
+            new_block = merge(block, next_block);
+        }
+        return new_block;
+    }
+
+    template <typename T, size_t N, size_t M, size_t A>
+    auto TLSFAllocator<T,N,M,A>::find_suitable_block(size_t fl, size_t sl) -> std::expected<Block*, FSB_Error> {
+        size_t non_empty_fl = 0;
+        size_t non_empty_sl = 0;
+
+        auto tmp_sl_bitmap = sl_bitmaps[fl] & (std::numeric_limits<size_t>::max() << sl);
+        if (tmp_sl_bitmap != 0) {
+            non_empty_sl = ffs(tmp_sl_bitmap);
+            non_empty_fl = fl;
+        }else {
+            if (fl == N - 1) {
+                return std::unexpected(FSB_Error::NoSuitableBlock);
+            }
+
+            auto tmp_fl_bitmap = fl_bitmap & (std::numeric_limits<size_t>::max() << (fl + 1));
+
+            if (tmp_fl_bitmap == 0) {
+                return std::unexpected(FSB_Error::NoSuitableBlock);
+            }
+
+            non_empty_fl = ffs(tmp_fl_bitmap);
+            non_empty_sl = ffs(sl_bitmaps[non_empty_fl]);
+        }
+        return free_lists[non_empty_fl][non_empty_sl];
+    }
+}
