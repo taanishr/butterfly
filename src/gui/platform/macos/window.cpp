@@ -433,7 +433,7 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
 
         if (oldOffset.x != scrollNode->scrollOffset.x || oldOffset.y != scrollNode->scrollOffset.y) {
             currTree.markDirty(scrollNode,
-                DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize);
+                DirtyBits::PostLayout | DirtyBits::Finalize);
         }
     };
 

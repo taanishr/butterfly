@@ -62,7 +62,6 @@ namespace Inspector {
                 case Phase::PreLayout: return "pre-layout";
                 case Phase::Layout: return "layout";
                 case Phase::PostLayout: return "post-layout";
-                case Phase::Place: return "place";
                 case Phase::Finalize: return "finalize";
                 case Phase::Render: return "render";
                 case Phase::GpuWait: return "gpu wait";
@@ -553,7 +552,6 @@ namespace Inspector {
                         instrumentation::Phase::Atomize,
                         instrumentation::Phase::Layout,
                         instrumentation::Phase::PostLayout,
-                        instrumentation::Phase::Place,
                         instrumentation::Phase::Finalize
                     };
                     for (auto phase : phasesToShow) {

@@ -70,7 +70,6 @@ namespace tree {
     
         void postLayoutPhase(TreeNode* node, const FrameInfo& frameInfo, Constraints& constraints);
 
-        void placePhase(TreeNode* node, const FrameInfo& frameInfo, Constraints& constraints);
         void finalizePhase(TreeNode* node, Constraints& constraints);
 
         layout::LayoutResult layoutRecursive(

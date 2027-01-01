@@ -29,7 +29,6 @@ namespace elements {
     using layout::ElementLayout;
     using layout::Finalized;
     using layout::LayoutStateType;
-    using layout::Placed;
     using layout::toLayoutInput;
     using gui::HitTestContext;
     using gui::UIContext;
@@ -400,7 +399,15 @@ namespace elements {
             atom.height = height;
             
             atoms.push_back(atom);
-            
+
+            if (!layout.atomOffsets.empty()) {
+                fragment.fragmentStorage.placementsBuffer.write(
+                    ctx.frameIndex,
+                    layout.atomOffsets.data(),
+                    layout.atomOffsets.size() * sizeof(simd_float2)
+                );
+            }
+
             return Atomized{
                 .id = fragment.id,
                 .atoms = std::move(atoms)
@@ -408,30 +415,7 @@ namespace elements {
         };
 
         template <LayoutStateType L>
-        Placed place(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, SVGDescriptor& desc, Atomized& atomized, L& lr) {
-            std::vector<AtomPlacement> placements;
-
-            const auto& offsets = lr.atomOffsets;
-            placements.reserve(offsets.size());
-
-            size_t bufferLen = offsets.size() * sizeof(simd_float2);
-            if (bufferLen > 0) {
-                fragment.fragmentStorage.placementsBuffer.write(ctx.frameIndex, offsets.data(), bufferLen);
-            }
-
-            for (int i = 0; i < offsets.size(); ++i) {
-                placements.push_back({
-                    .placementBufferHandle = fragment.fragmentStorage.placementsBuffer.getBufferHandle(),
-                    .x = offsets[i].x,
-                    .y = offsets[i].y
-                });
-            }
-
-            return Placed{ .id = fragment.id, .placements = std::move(placements) };
-        }
-
-        template <LayoutStateType L>
-        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, SVGDescriptor& desc, Atomized& atomized, L& layout, const SizeResult& sizeResult, Placed& placed) {
+        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, SVGDescriptor& desc, Atomized& atomized, L& layout, const SizeResult& sizeResult) {
             const auto& border = sizeResult.border;
             simd_float4 borderWidths {std::get<float>(border.top), std::get<float>(border.right), std::get<float>(border.bottom), std::get<float>(border.left)};
 
@@ -472,8 +456,8 @@ namespace elements {
 
             SVGGeometryUniforms geometryUniforms;
 
-            if (placed.placements.size() > 0) {
-                auto offset = placed.placements.front();
+            if (!layout.atomOffsets.empty()) {
+                auto offset = layout.atomOffsets.front();
                 simd_float2 halfExtent { width / 2.0f, height / 2.0f };
                 simd_float2 rectCenter { offset.x + halfExtent.x, offset.y + halfExtent.y };
 
@@ -517,7 +501,6 @@ namespace elements {
             return Finalized<U> {
                 .id = fragment.id,
                 .atomized = atomized,
-                .placed = placed,
                 .uniforms = uniforms
             };
         }

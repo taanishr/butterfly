@@ -45,11 +45,6 @@ namespace layout {
         bool usesDrawableAtoms{};
     };
 
-    struct Placed {
-        FragmentID id;
-        std::vector<AtomPlacement> placements;
-    };
-
     enum class InlineFlowKind : uint8_t {
         Text,
         Atomic,
@@ -151,7 +146,6 @@ namespace layout {
     struct Finalized : FinalizedBase {
         FragmentID id;
         Atomized atomized;
-        Placed placed;
         U uniforms;
     };
 }

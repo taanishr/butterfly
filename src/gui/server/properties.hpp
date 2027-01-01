@@ -476,7 +476,7 @@ namespace tree {
     template <>
     inline void apply<Property::TextAlign>(RenderTree& tree, TreeNode& node, std::optional<style::TextAlign> textAlign) {
         node.shared.textAlign = textAlign;
-        tree.markDirty(&node, DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize);
+        tree.markDirty(&node, DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize);
     }
 
     template <>

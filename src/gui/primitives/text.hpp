@@ -29,7 +29,6 @@ namespace elements {
     using layout::ElementLayout;
     using layout::Finalized;
     using layout::LayoutStateType;
-    using layout::Placed;
     using layout::toLayoutInput;
     using gui::HitTestContext;
     using gui::UIContext;
@@ -448,7 +447,10 @@ namespace elements {
         template <LayoutStateType L>
         Atomized postLayout(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, L& layout) {
             atomized.usesDrawableAtoms = false;
-            if (!constraints.textOverflow || !constraints.textOverflow->drawsEnding()) return atomized;
+            if (!constraints.textOverflow || !constraints.textOverflow->drawsEnding()) {
+                writePlacements(fragment, layout.atomOffsets);
+                return atomized;
+            }
 
             const auto& overflowClip = constraints.clipUniforms.back();
             float visibleLeft = overflowClip.rectCenter.x - overflowClip.halfExtent.x;
@@ -603,35 +605,17 @@ namespace elements {
                 drawableMetadata.size() * sizeof(int)
             );
 
+            writePlacements(fragment, atomized.usesDrawableAtoms ? layout.drawableAtomOffsets : layout.atomOffsets);
+
             return atomized;
         };
 
-        template <LayoutStateType L>
-        Placed place(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, L& lr) {
-            std::vector<AtomPlacement> placements;
-            
-            const auto& offsets = atomized.usesDrawableAtoms
-                ? lr.drawableAtomOffsets
-                : lr.atomOffsets;
-            placements.reserve(offsets.size());
-
-            size_t bufferLen = offsets.size() * sizeof(simd_float2);
-
-            fragment.fragmentStorage.placementsBuffer.write(ctx.frameIndex, offsets.data(), bufferLen);
-
-            for (int i = 0; i < offsets.size(); ++i) {
-                placements.push_back({
-                    .placementBufferHandle = fragment.fragmentStorage.placementsBuffer.getBufferHandle(),
-                    .x = offsets[i].x ,
-                    .y = offsets[i].y
-                });
-            }
-
-            return Placed{ .id = fragment.id, .placements = std::move(placements) };
+        void writePlacements(Fragment<S>& fragment, const std::vector<simd_float2>& offsets) {
+            fragment.fragmentStorage.placementsBuffer.write(ctx.frameIndex, offsets.data(), offsets.size() * sizeof(simd_float2));
         }
-        
+
         template <LayoutStateType L>
-        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, L& layout, const SizeResult&, Placed& placed) {
+        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, L& layout, const SizeResult&) {
             float fontSize;
 
             if (constraints.inheritedProperties.fontSize.unit == Unit::Pt) {
@@ -673,7 +657,6 @@ namespace elements {
             return Finalized<U> {
                 .id = fragment.id,
                 .atomized = atomized,
-                .placed = placed,
                 .uniforms = uniforms
             };
         }

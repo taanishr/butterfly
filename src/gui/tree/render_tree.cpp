@@ -79,12 +79,9 @@ namespace tree {
 
         DirtyBits selfBits = bits;
         if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout)) {
-            selfBits |= DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+            selfBits |= DirtyBits::PostLayout | DirtyBits::Finalize;
         }
         if (hasDirty(bits, DirtyBits::PostLayout)) {
-            selfBits |= DirtyBits::Place | DirtyBits::Finalize;
-        }
-        if (hasDirty(bits, DirtyBits::Place)) {
             selfBits |= DirtyBits::Finalize;
         }
 
@@ -92,7 +89,7 @@ namespace tree {
         if (node->parent) {
             propagation |= std::to_underlying(instrumentation::DirtyPropagation::Ancestors);
         }
-        if (!node->children.empty() && hasDirty(bits, DirtyBits::PostLayout | DirtyBits::Place)) {
+        if (!node->children.empty() && hasDirty(bits, DirtyBits::PostLayout)) {
             propagation |= std::to_underlying(instrumentation::DirtyPropagation::Descendants);
         }
 
@@ -111,12 +108,12 @@ namespace tree {
             ancestor->dirtySubtree |= selfBits;
         }
 
-        if (hasDirty(bits, DirtyBits::PostLayout | DirtyBits::Place)) {
-            markSubtreeDirty(node, selfBits & (DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize));
+        if (hasDirty(bits, DirtyBits::PostLayout)) {
+            markSubtreeDirty(node, selfBits & (DirtyBits::PostLayout | DirtyBits::Finalize));
         }
 
         if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout)) {
-            DirtyBits ancestorBits = DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+            DirtyBits ancestorBits = DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
             for (auto* ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
                 ancestor->dirtySelf |= ancestorBits;
                 ancestor->dirtySubtree |= ancestorBits | selfBits;
@@ -124,7 +121,7 @@ namespace tree {
         }
 
         if (hasDirty(bits, DirtyBits::PostLayout)) {
-            DirtyBits ancestorBits = DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+            DirtyBits ancestorBits = DirtyBits::PostLayout | DirtyBits::Finalize;
             for (auto* ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
                 ancestor->dirtySelf |= ancestorBits;
                 ancestor->dirtySubtree |= ancestorBits | selfBits;
@@ -146,7 +143,7 @@ namespace tree {
             case animation::Animatable::Width:
             case animation::Animatable::Height:
                 return DirtyBits::Atomize | DirtyBits::Layout |
-                    DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+                    DirtyBits::PostLayout | DirtyBits::Finalize;
             case animation::Animatable::Translate:
                 return DirtyBits::PostLayout | DirtyBits::Finalize;
             case animation::Animatable::Opacity:
@@ -399,10 +396,6 @@ namespace tree {
             postLayoutPhase(root, frameInfo, rootConstraints);
         }
 
-        if (subtreeHasDirty(root, DirtyBits::Place) || !root->placed.has_value()) {
-            instrumentation::PhaseTimer timer{instrumentation::Phase::Place};
-            placePhase(root, frameInfo, rootConstraints);
-        }
         if (subtreeHasDirty(root, DirtyBits::Finalize) || !root->finalized.has_value()) {
             instrumentation::PhaseTimer timer{instrumentation::Phase::Finalize};
             finalizePhase(root, rootConstraints);
@@ -456,7 +449,7 @@ namespace tree {
             auto& shared = node->shared;
             auto atomized = node->element->atomize(constraints, shared);
             node->atomized = atomized;
-            node->dirtySelf |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+            node->dirtySelf |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
         }
 
         Constraints childConstraints = constraints;
@@ -506,7 +499,7 @@ namespace tree {
 
     constexpr DirtyBits structureDirtyBits() {
         return DirtyBits::Atomize | DirtyBits::Layout |
-            DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
+            DirtyBits::PostLayout | DirtyBits::Finalize | DirtyBits::PaintOrder;
     }
 
     void markPendingDelete(TreeNode* node) {
@@ -999,7 +992,7 @@ namespace tree {
         if (mutate) {
             node->layout = output;
             clearDirty(node, DirtyBits::Layout);
-            node->dirtySelf |= DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+            node->dirtySelf |= DirtyBits::PostLayout | DirtyBits::Finalize;
         }
 
         return output;
@@ -1436,31 +1429,9 @@ namespace tree {
         }, result.layout);
 
         clearDirty(node, DirtyBits::PostLayout);
-        node->dirtySelf |= DirtyBits::Place | DirtyBits::Finalize;
+        node->dirtySelf |= DirtyBits::Finalize;
     }
     
-    void RenderTree::placePhase(TreeNode* node, const FrameInfo& frameInfo, Constraints& constraints) {
-        if (node->getDisplay() == Display::None) {
-            return;
-        }
-
-        if (hasDirty(node->dirtySelf, DirtyBits::Place)) {
-            instrumentation::recordRecompute(node->id, instrumentation::Phase::Place, instrumentation::RecomputeReason::Dirty);
-            auto& atomized = *node->atomized;
-            auto& layout = node->layout->layout;
-
-            auto placed = node->element->place(constraints, node->shared, atomized, layout);
-            node->placed = placed;
-            node->dirtySelf |= DirtyBits::Finalize;
-        }
-
-        for (auto& child : node->children) {
-            placePhase(child.get(), frameInfo, constraints);
-        }
-
-        clearDirty(node, DirtyBits::Place);
-    }
-
     void RenderTree::finalizePhase(TreeNode* node, Constraints& constraints) {
         if (node->getDisplay() == Display::None) {
             return;
@@ -1481,13 +1452,12 @@ namespace tree {
             instrumentation::recordRecompute(node->id, instrumentation::Phase::Finalize, instrumentation::RecomputeReason::Dirty);
             auto& atomized = *node->atomized;
             auto& layout = *node->layout;
-            auto& placed = *node->placed;
             auto finalizedConstraints = constraints;
             finalizedConstraints.transform = node->transform;
             finalizedConstraints.opacity = node->effectiveOpacity;
             finalizedConstraints.backgroundColor = animationManager.color(node->animations[animation::Animatable::BackgroundColor], node->shared.backgroundColor);
             finalizedConstraints.inheritedProperties.color = node->effectiveColor;
-            auto finalized = node->element->finalize(finalizedConstraints, node->shared, atomized, layout, placed);
+            auto finalized = node->element->finalize(finalizedConstraints, node->shared, atomized, layout);
             node->finalized = finalized;
         }
 

@@ -20,7 +20,6 @@ namespace tree {
     using layout::LayoutResult;
     using layout::LineBox;
     using layout::LineFragment;
-    using layout::Placed;
     using layout::PreLayoutResult;
     using gui::UIContext;
     using style::AlignContent;
@@ -46,10 +45,9 @@ namespace tree {
         Atomize = 1 << 0,
         Layout = 1 << 1,
         PostLayout = 1 << 2,
-        Place = 1 << 3,
-        Finalize = 1 << 4,
-        PaintOrder = 1 << 5,
-        Fixup = 1 << 6,
+        Finalize = 1 << 3,
+        PaintOrder = 1 << 4,
+        Fixup = 1 << 5,
     };
 
     constexpr DirtyBits operator|(DirtyBits a, DirtyBits b) {
@@ -80,17 +78,17 @@ namespace tree {
 
     constexpr DirtyBits allPhaseDirtyBits() {
         return DirtyBits::Atomize | DirtyBits::Layout |
-            DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
+            DirtyBits::PostLayout | DirtyBits::Finalize | DirtyBits::PaintOrder;
     }
 
     constexpr DirtyBits layoutDirtyBits() {
         return DirtyBits::Atomize | DirtyBits::Layout |
-            DirtyBits::PostLayout | DirtyBits::Place | DirtyBits::Finalize;
+            DirtyBits::PostLayout | DirtyBits::Finalize;
     }
 
     constexpr DirtyBits textDirtyBits() {
         return DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::PostLayout |
-            DirtyBits::Place | DirtyBits::Finalize | DirtyBits::PaintOrder;
+            DirtyBits::Finalize | DirtyBits::PaintOrder;
     }
 
     struct CollapsedChain {
@@ -206,7 +204,6 @@ namespace tree {
         std::optional<PreLayoutResult> preLayout;
         std::optional<LayoutResult> layout;
         std::optional<bidi::TextBidiInput> textBidiInput;
-        std::optional<Placed> placed;
         std::any finalized;
         simd_float2 scrollOffset {0.0f, 0.0f};
         simd_float2 scrollContentSize {0.0f, 0.0f};

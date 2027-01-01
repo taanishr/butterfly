@@ -27,7 +27,6 @@ namespace elements {
     using layout::Finalized;
     using layout::LayoutState;
     using layout::LayoutResult;
-    using layout::Placed;
     using gui::HitTestContext;
     using gui::UIContext;
     using style::SharedDescriptor;
@@ -64,7 +63,6 @@ namespace elements {
         D& desc,
         Atomized& atomized,
         const SizeResult& sizeResult,
-        Placed& placed,
         Finalized<U>& finalized,
         layout::BlockState blockState,
         MTL::RenderCommandEncoder* encoder
@@ -74,9 +72,7 @@ namespace elements {
 
         { proc.postLayout(fragment, constraints, shared, desc, atomized, blockState) } -> std::same_as<Atomized>;
 
-        { proc.place(fragment, constraints, shared, desc, atomized, blockState) } -> std::same_as<Placed>;
-
-        { proc.finalize(fragment, constraints, shared, desc, atomized, blockState, sizeResult, placed) } -> std::same_as<Finalized<U>>;
+        { proc.finalize(fragment, constraints, shared, desc, atomized, blockState, sizeResult) } -> std::same_as<Finalized<U>>;
         { proc.setupHitTestFunction() } -> std::same_as<std::function<bool(HitTestContext<U>&, simd_float2)>>;
         proc.encode(encoder, fragment, finalized);
     };
@@ -85,8 +81,7 @@ namespace elements {
         virtual Atomized atomize(Constraints& constraints, SharedDescriptor& shared) = 0;
         virtual ElementLayout layout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) = 0;
         virtual Atomized postLayout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) = 0;
-        virtual Placed place(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) = 0;
-        virtual std::any finalize(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout, Placed& placed) = 0;
+        virtual std::any finalize(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout) = 0;
         virtual std::any request(RequestTarget target, std::any& payload) = 0;
         virtual void encode(MTL::RenderCommandEncoder* encoder, std::any& finalized) = 0;
         virtual std::string_view elementTypeName() const = 0;
@@ -129,15 +124,9 @@ namespace elements {
             }, layout);
         }
 
-        Placed place(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) override {
-            return std::visit([&](auto& state) {
-                return processor.place(element.getFragment(), constraints, shared, element.getDescriptor(), atomized, state);
-            }, layout);
-        }
-
-        std::any finalize(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout, Placed& placed) override {
+        std::any finalize(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout) override {
             auto finalized = std::visit([&](auto& state) {
-                return processor.finalize(element.getFragment(), constraints, shared, element.getDescriptor(), atomized, state, layout.sizeResult, placed);
+                return processor.finalize(element.getFragment(), constraints, shared, element.getDescriptor(), atomized, state, layout.sizeResult);
             }, layout.layout);
             return std::any{std::move(finalized)};
         }

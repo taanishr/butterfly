@@ -30,7 +30,6 @@ namespace elements {
     using layout::LayoutEngine;
     using layout::LayoutInput;
     using layout::LayoutStateType;
-    using layout::Placed;
     using layout::toLayoutInput;
     using gui::HitTestContext;
     using gui::UIContext;
@@ -289,6 +288,12 @@ namespace elements {
 
             layout.atomOffsets = std::move(atomOffsets);
 
+            fragment.fragmentStorage.placementsBuffer.write(
+                ctx.frameIndex,
+                layout.atomOffsets.data(),
+                layout.atomOffsets.size() * sizeof(simd_float2)
+            );
+
             return Atomized{
                 .id = fragment.id,
                 .atoms = std::move(atoms)
@@ -296,34 +301,7 @@ namespace elements {
         }
 
         template <LayoutStateType L>
-        Placed place(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, L& lr)
-        {
-            std::vector<AtomPlacement> placements;
-            const auto& offsets = lr.atomOffsets;
-            placements.reserve(offsets.size());
-
-            
-            // copy placements into buffer
-            size_t bufferLen = offsets.size()*sizeof(simd_float2);
-            fragment.fragmentStorage.placementsBuffer.write(ctx.frameIndex, offsets.data(), bufferLen);
-            
-            // make the actual placement
-            for (int i = 0; i < offsets.size(); ++i) {
-                placements.push_back({
-                    .placementBufferHandle = fragment.fragmentStorage.placementsBuffer.getBufferHandle(),
-                    .x = offsets[i].x,
-                    .y = offsets[i].y
-                });
-            }
-            
-            return Placed{
-                .id = fragment.id,
-                .placements = std::move(placements)
-            };
-        }
-
-        template <LayoutStateType L>
-        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, L& layout, const SizeResult& sizeResult, Placed& placed)
+        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, L& layout, const SizeResult& sizeResult)
         {
             const auto& border = sizeResult.border;
             simd_float4 borderWidths {std::get<float>(border.top), std::get<float>(border.right), std::get<float>(border.bottom), std::get<float>(border.left)};
@@ -373,10 +351,10 @@ namespace elements {
             std::vector<DivGeometry> geometries {};
             geometries.reserve(layout.boxFragments.size());
 
-            for (size_t i = 0; i < layout.boxFragments.size() && i < placed.placements.size(); ++i) {
+            for (size_t i = 0; i < layout.boxFragments.size() && i < layout.atomOffsets.size(); ++i) {
                 const auto& boxFragment = layout.boxFragments[i];
                 const auto& fragmentBox = boxFragment.computedBox;
-                auto offset = placed.placements[i];
+                auto offset = layout.atomOffsets[i];
 
                 DivGeometry geometry {};
 
@@ -452,7 +430,6 @@ namespace elements {
             return Finalized<U> {
                 .id = fragment.id,
                 .atomized = atomized,
-                .placed = placed,
                 .uniforms = uniforms
             };
         }

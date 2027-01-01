@@ -25,7 +25,6 @@ namespace instrumentation {
         PreLayout,
         Layout,
         PostLayout,
-        Place,
         Finalize,
         Render,
         GpuWait,

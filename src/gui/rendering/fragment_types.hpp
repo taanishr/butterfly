@@ -27,13 +27,6 @@ struct Atom {
     float ascent;
 };
 
-
-struct AtomPlacement {
-    BufferHandle placementBufferHandle;
-    float x;
-    float y;
-};
-
 template <typename T>
 struct Uniforms {
     BufferHandle uniformsBufferHandle;
