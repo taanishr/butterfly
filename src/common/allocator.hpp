@@ -214,6 +214,14 @@ namespace Allocator {
     auto TLSFAllocator<T,N,M,A,MinRemainder>::free(Allocation<T, TLSFAllocator> alloc) -> void {
         auto merged_block = merge_prev(alloc.block);
         merged_block = merge_next(merged_block);
+
+        // free chunks if they're empty
+        if (!merged_block->prev_phys && !merged_block->next_phys && merged_block->chunk_index != 0) {
+            chunks[merged_block->chunk_index] = {};
+            blocks.delete_object(merged_block);
+            return;
+        }
+
         auto [fl, sl] = mapping_insert(merged_block->size);
         insert_block(merged_block, fl, sl);
     }
@@ -387,10 +395,18 @@ namespace Allocator {
             return std::unexpected(ChunkError::BufferCreationFailed);
         }
 
+        // search for first available chunk slot, or push one if all slots have a valid chunk
+        auto slot = std::ranges::find_if(chunks, [](const auto& chunk) { return !chunk; });
+        const auto chunk_index = static_cast<std::size_t>(slot - chunks.begin());
+
         Block* block = nullptr;
         try {
             block = blocks.new_object<Block>();
-            chunks.push_back(std::move(buffer));
+            if (slot != chunks.end()) {
+                *slot = std::move(buffer);
+            } else {
+                chunks.push_back(std::move(buffer));
+            }
         } catch (const std::bad_alloc&) {
             if (block) {
                 blocks.delete_object(block);
@@ -398,7 +414,7 @@ namespace Allocator {
             return std::unexpected(ChunkError::MetadataAllocationFailed);
         }
 
-        block->chunk_index = chunks.size() - 1;
+        block->chunk_index = chunk_index;
         block->offset = 0;
         block->size = size;
 
