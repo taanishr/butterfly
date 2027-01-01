@@ -452,12 +452,13 @@ namespace elements {
 
             auto atomBuf = fragment.fragmentStorage.atomsBuffer.getBinding();
             auto atomPlacementBuf = fragment.fragmentStorage.placementsBuffer.getBinding();
+            auto frameInfoBuf = ctx.frameInfoBuffer.binding();
             auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBinding();
             auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBinding();
 
             encoder->setVertexBuffer(atomBuf.buffer, atomBuf.offset, 0);
             encoder->setVertexBuffer(atomPlacementBuf.buffer, atomPlacementBuf.offset, 1);
-            encoder->setVertexBytes(&ctx.frameInfo, sizeof(FrameInfo), 2);
+            encoder->setVertexBuffer(frameInfoBuf.buffer, frameInfoBuf.offset, 2);
             encoder->setVertexBuffer(uniformsBuf.buffer, uniformsBuf.offset, 3);
 
             encoder->setFragmentBuffer(uniformsBuf.buffer, uniformsBuf.offset, 0);

@@ -25,6 +25,7 @@ namespace gui {
         view{view},
         allocator{device},
         layoutEngine{},
+        frameInfoBuffer{allocator.allocate(sizeof(FrameInfo))},
         frameIndex{0}
     {
         Dl_info library;
@@ -39,10 +40,22 @@ namespace gui {
         FrameInfo frameInfo {.width=static_cast<float>(frameDimensions.width)/scale, .height=static_cast<float>(frameDimensions.height)/scale, .scale = scale};
 
         this->frameInfo = frameInfo;
+        std::memcpy(frameInfoBuffer.data().data(), &frameInfo, sizeof(FrameInfo));
     };
 
     UIContext::~UIContext() {
         shaderLibrary->release();
+    }
+
+    void UIContext::updateView() {
+        auto frameDimensions = this->view->drawableSize();
+
+        auto scale = AppKit_Extensions::getContentScaleFactor(reinterpret_cast<void*>(view));
+
+        FrameInfo frameInfo {.width=static_cast<float>(frameDimensions.width)/scale, .height=static_cast<float>(frameDimensions.height)/scale, .scale = scale};
+        this->frameInfo = frameInfo;
+
+        std::memcpy(frameInfoBuffer.data().data(), &frameInfo, sizeof(FrameInfo));
     }
 
 }

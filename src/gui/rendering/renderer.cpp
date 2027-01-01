@@ -59,7 +59,6 @@ void Renderer::draw() {
     ctx.allocator.reclaim(completedFrame.load());
     rootTree.animationManager.advance(std::chrono::duration<double>(clock.now().time_since_epoch()).count());
     auto frameInfo = getFrameInfo();
-    ctx.frameInfo = frameInfo;
     auto appliedWrites = rootTree.applyWrites(ctx);
     if (!rootTree.requiresFrame(frameInfo)) return;
 
