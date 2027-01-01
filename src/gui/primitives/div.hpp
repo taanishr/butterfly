@@ -445,6 +445,7 @@ namespace elements {
                 return;
             }
 
+            /* skip invisible divs */
             const auto& uniforms = finalized.uniforms;
             bool hasBackground = uniforms.color.w > 0.0f;
             bool hasBorder = uniforms.border.color.w > 0.0f && simd_reduce_max(uniforms.border.widths) > 0.0f;
