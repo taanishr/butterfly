@@ -445,6 +445,14 @@ namespace elements {
                 return;
             }
 
+            const auto& uniforms = finalized.uniforms;
+            bool hasBackground = uniforms.color.w > 0.0f;
+            bool hasBorder = uniforms.border.color.w > 0.0f && simd_reduce_max(uniforms.border.widths) > 0.0f;
+            bool hasShadow = uniforms.shadow.color.w > 0.0f;
+            if (uniforms.opacity <= 0.0f || !(hasBackground || hasBorder || hasShadow)) {
+                return;
+            }
+
             auto pipeline = getPipeline();
             encoder->setRenderPipelineState(pipeline);
             
