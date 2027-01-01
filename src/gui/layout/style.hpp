@@ -1,7 +1,7 @@
 #pragma once
 
 #include "sizing.hpp"
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include <algorithm>
 #include <optional>
 #include <simd/matrix.h>

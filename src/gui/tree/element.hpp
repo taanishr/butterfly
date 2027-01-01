@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gui/rendering/sdf_helpers.hpp"
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include "gui/rendering/fragment.hpp"
 #include "gui/layout/layout.hpp"
 #include "gui/layout/sizing.hpp"

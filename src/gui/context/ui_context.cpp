@@ -23,7 +23,7 @@ namespace gui {
     UIContext::UIContext(MTL::Device* device, MTK::View* view):
         device{device},
         view{view},
-        allocator{DrawableBufferAllocator{device}},
+        allocator{device},
         layoutEngine{},
         frameInfoBuffer{allocator.allocate(sizeof(FrameInfo))},
         frameIndex{0}
@@ -40,7 +40,7 @@ namespace gui {
         FrameInfo frameInfo {.width=static_cast<float>(frameDimensions.width)/2.0f, .height=static_cast<float>(frameDimensions.height)/2.0f, .scale = scale};
 
         this->frameInfo = frameInfo;
-        std::memcpy(frameInfoBuffer.get()->contents(), &frameInfo, sizeof(FrameInfo));
+        std::memcpy(frameInfoBuffer.data().data(), &frameInfo, sizeof(FrameInfo));
     };
 
     UIContext::~UIContext() {
@@ -55,7 +55,7 @@ namespace gui {
         FrameInfo frameInfo {.width=static_cast<float>(frameDimensions.width)/2.0f, .height=static_cast<float>(frameDimensions.height)/2.0f, .scale = scale};
         this->frameInfo = frameInfo;
 
-        std::memcpy(frameInfoBuffer.get()->contents(), &frameInfo, sizeof(FrameInfo));
+        std::memcpy(frameInfoBuffer.data().data(), &frameInfo, sizeof(FrameInfo));
     }
 
 }

@@ -24,25 +24,24 @@ struct FrameBufferedBuffer {
             lastWriteFrame = frameIndex;
         }
         auto& buffer = buffers[current];
-        auto rawBuffer = buffer.get();
 
-        if (offset + length > rawBuffer->length()) {
+        if (offset + length > buffer.capacity()) {
             allocator.resize(buffer, offset + length);
         }
 
-        rawBuffer = buffer.get();
-        
-        auto rawBufferContents = reinterpret_cast<std::byte*>(rawBuffer->contents());
-
-        std::memcpy(rawBufferContents + offset, data, length);
+        std::memcpy(buffer.data().data() + offset, data, length);
     }
 
     BufferHandle getBufferHandle() {
         return buffers[current].handle();
     }
 
-    MTL::Buffer* getBuffer() {
-        return buffers[current].get();
+    BufferBinding getBinding() const {
+        return buffers[current].binding();
+    }
+
+    std::span<std::byte> data() const {
+        return buffers[current].data();
     }
 
     std::vector<DrawableBuffer> buffers;

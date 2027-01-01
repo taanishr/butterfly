@@ -472,23 +472,23 @@ namespace elements {
             encoder->setRenderPipelineState(pipeline);
             
             // vertex buffers
-            auto atomBuf = fragment.fragmentStorage.atomsBuffer.getBuffer();
-            auto atomPlacementBuf = fragment.fragmentStorage.placementsBuffer.getBuffer();
-            auto frameInfoBuf = ctx.frameInfoBuffer.get();
+            auto atomBuf = fragment.fragmentStorage.atomsBuffer.getBinding();
+            auto atomPlacementBuf = fragment.fragmentStorage.placementsBuffer.getBinding();
+            auto frameInfoBuf = ctx.frameInfoBuffer.binding();
             
             // fragment buffers
-            auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBuffer();
-            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBuffer();
-            auto fragmentsBuf = fragment.fragmentStorage.fragmentsBuffer.getBuffer();
+            auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBinding();
+            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBinding();
+            auto fragmentsBuf = fragment.fragmentStorage.fragmentsBuffer.getBinding();
 
-            encoder->setVertexBuffer(atomBuf, 0, 0);
-            encoder->setVertexBuffer(atomPlacementBuf, 0, 1);
-            encoder->setVertexBuffer(frameInfoBuf, 0, 2);
-            encoder->setVertexBuffer(fragmentsBuf, 0, 3);
+            encoder->setVertexBuffer(atomBuf.buffer, atomBuf.offset, 0);
+            encoder->setVertexBuffer(atomPlacementBuf.buffer, atomPlacementBuf.offset, 1);
+            encoder->setVertexBuffer(frameInfoBuf.buffer, frameInfoBuf.offset, 2);
+            encoder->setVertexBuffer(fragmentsBuf.buffer, fragmentsBuf.offset, 3);
 
-            encoder->setFragmentBuffer(uniformsBuf, 0, 0);
-            encoder->setFragmentBuffer(clipsBuf, 0, 1);
-            encoder->setFragmentBuffer(fragmentsBuf, 0, 2);
+            encoder->setFragmentBuffer(uniformsBuf.buffer, uniformsBuf.offset, 0);
+            encoder->setFragmentBuffer(clipsBuf.buffer, clipsBuf.offset, 1);
+            encoder->setFragmentBuffer(fragmentsBuf.buffer, fragmentsBuf.offset, 2);
 
             encoder->drawPrimitives(MTL::PrimitiveTypeTriangleStrip, NS::UInteger(0), NS::UInteger(4), NS::UInteger(finalized.atomized.atoms.size()));
         }

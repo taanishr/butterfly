@@ -341,16 +341,13 @@ namespace elements {
                         std::lock_guard<std::mutex> lock(glyphBufferMutex);
                         auto offset_it = glyphBufferOffsets.find(glyphQuery);
                         if (offset_it == glyphBufferOffsets.end()) {
-                            auto rawGlyphBuffer = glyphBuffer.get();
                             size_t requiredSize = lastGlyphsBufferOffset + pointsLenBytes;
 
-                            if (requiredSize > rawGlyphBuffer->length()) {
+                            if (requiredSize > glyphBuffer.capacity()) {
                                 ctx.allocator.resize(glyphBuffer, requiredSize);
-                                rawGlyphBuffer = glyphBuffer.get();
                             }
 
-                            auto copyStart =
-                                reinterpret_cast<std::byte*>(rawGlyphBuffer->contents()) + lastGlyphsBufferOffset;
+                            auto copyStart = glyphBuffer.data().data() + lastGlyphsBufferOffset;
 
                             std::memcpy(copyStart, glyph.points.data(), pointsLenBytes);
 
@@ -462,10 +459,10 @@ namespace elements {
             layout.drawableAtomOffsets.clear();
 
             auto sourcePoints = reinterpret_cast<TextPoint*>(
-                fragment.fragmentStorage.atomsBuffer.getBuffer()->contents()
+                fragment.fragmentStorage.atomsBuffer.data().data()
             );
             auto sourceMetadata = reinterpret_cast<int*>(
-                fragment.fragmentStorage.metadataBuffer.getBuffer()->contents()
+                fragment.fragmentStorage.metadataBuffer.data().data()
             );
             std::vector<TextPoint> drawablePoints;
             std::vector<int> drawableMetadata(
@@ -690,28 +687,28 @@ namespace elements {
             auto pipeline = getPipeline();
             encoder->setRenderPipelineState(pipeline);
 
-            auto frameInfoBuf = ctx.frameInfoBuffer.get();
+            auto frameInfoBuf = ctx.frameInfoBuffer.binding();
             auto atomBuf = finalized.atomized.usesDrawableAtoms
-                ? fragment.fragmentStorage.drawablePointsBuffer.getBuffer()
-                : fragment.fragmentStorage.atomsBuffer.getBuffer();
-            auto placementBuf = fragment.fragmentStorage.placementsBuffer.getBuffer();
-            auto metaBuf = fragment.fragmentStorage.metadataBuffer.getBuffer();
-            auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBuffer();
-            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBuffer();
-            auto bezierBuf = glyphBuffer.get();
+                ? fragment.fragmentStorage.drawablePointsBuffer.getBinding()
+                : fragment.fragmentStorage.atomsBuffer.getBinding();
+            auto placementBuf = fragment.fragmentStorage.placementsBuffer.getBinding();
+            auto metaBuf = fragment.fragmentStorage.metadataBuffer.getBinding();
+            auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBinding();
+            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBinding();
+            auto bezierBuf = glyphBuffer.binding();
 
-            encoder->setVertexBuffer(atomBuf, 0, 0);
-            encoder->setVertexBuffer(placementBuf, 0, 1);
-            encoder->setVertexBuffer(frameInfoBuf, 0, 2);
-            encoder->setVertexBuffer(uniformsBuf, 0, 3);
+            encoder->setVertexBuffer(atomBuf.buffer, atomBuf.offset, 0);
+            encoder->setVertexBuffer(placementBuf.buffer, placementBuf.offset, 1);
+            encoder->setVertexBuffer(frameInfoBuf.buffer, frameInfoBuf.offset, 2);
+            encoder->setVertexBuffer(uniformsBuf.buffer, uniformsBuf.offset, 3);
 
-            encoder->setFragmentBuffer(bezierBuf, 0, 0);
-            encoder->setFragmentBuffer(metaBuf, 0, 1);
-            encoder->setFragmentBuffer(uniformsBuf, 0, 2);
-            encoder->setFragmentBuffer(clipsBuf, 0, 3);
+            encoder->setFragmentBuffer(bezierBuf.buffer, bezierBuf.offset, 0);
+            encoder->setFragmentBuffer(metaBuf.buffer, metaBuf.offset, 1);
+            encoder->setFragmentBuffer(uniformsBuf.buffer, uniformsBuf.offset, 2);
+            encoder->setFragmentBuffer(clipsBuf.buffer, clipsBuf.offset, 3);
 
-            auto indicesBuf = fragment.fragmentStorage.indicesBuffer.getBuffer();
-            encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(drawnAtoms.size()*6), MTL::IndexTypeUInt32, indicesBuf, NS::UInteger(0));
+            auto indicesBuf = fragment.fragmentStorage.indicesBuffer.getBinding();
+            encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(drawnAtoms.size()*6), MTL::IndexTypeUInt32, indicesBuf.buffer, indicesBuf.offset);
 
         }
 

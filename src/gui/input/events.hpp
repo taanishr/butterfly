@@ -8,7 +8,7 @@
 #pragma once
 #include <variant>
 #include "common/events.hpp"
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include "gui/layout/layout.hpp"
 
 namespace gui {

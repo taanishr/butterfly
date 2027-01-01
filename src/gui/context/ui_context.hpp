@@ -5,7 +5,7 @@
 #include "gui/text/fonts.hpp"
 #include "gui/text/glyph_cache.hpp"
 #include "gui/layout/layout.hpp"
-#include "gui/rendering/metal_imports.hpp"
+#include "gui/platform/macos/metal_imports.hpp"
 #include <atomic>
 #include <cstdint>
 
