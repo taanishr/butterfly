@@ -69,6 +69,7 @@ void messageThread(
         }
 
         writeChannel.ready.store(true);
+        writeChannel.ready.notify_one();
         writeChannel.ready.wait(true);
 
         for (size_t i = 0; i < writeIds.size(); ++i) {

@@ -436,7 +436,9 @@ void AppDelegate::applicationDidFinishLaunching(NS::Notification* notification)
     
     // window->setTitle(NS::String::string("window", NS::StringEncoding::UTF8StringEncoding ));
 
+    tree.writeChannel.ready.wait(false);
     window->makeKeyAndOrderFront(nullptr);
+    view->draw();
     
     // AppKit_Extensions::setTitleBarTransparent(reinterpret_cast<void*>(window));
     // AppKit_Extensions::setWindowTransparent(reinterpret_cast<void*>(window));
