@@ -14,8 +14,6 @@ namespace gui {
         UIContext(MTL::Device* device, MTK::View* view);
         ~UIContext();
 
-        void updateView();
-
         MTL::Device* device;
         MTK::View* view;
         MTL::Library* shaderLibrary;
@@ -24,7 +22,6 @@ namespace gui {
         FontMap fontMap;
         GlyphCache glyphCache;
         FrameInfo frameInfo;
-        DrawableBuffer frameInfoBuffer;
         std::atomic<uint64_t> frameIndex{0};
     };
 }

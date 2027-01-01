@@ -670,7 +670,6 @@ namespace elements {
             auto pipeline = getPipeline();
             encoder->setRenderPipelineState(pipeline);
 
-            auto frameInfoBuf = ctx.frameInfoBuffer.binding();
             auto atomBuf = finalized.atomized.usesDrawableAtoms
                 ? fragment.fragmentStorage.drawablePointsBuffer.getBinding()
                 : fragment.fragmentStorage.atomsBuffer.getBinding();
@@ -682,7 +681,7 @@ namespace elements {
 
             encoder->setVertexBuffer(atomBuf.buffer, atomBuf.offset, 0);
             encoder->setVertexBuffer(placementBuf.buffer, placementBuf.offset, 1);
-            encoder->setVertexBuffer(frameInfoBuf.buffer, frameInfoBuf.offset, 2);
+            encoder->setVertexBytes(&ctx.frameInfo, sizeof(FrameInfo), 2);
             encoder->setVertexBuffer(uniformsBuf.buffer, uniformsBuf.offset, 3);
 
             encoder->setFragmentBuffer(bezierBuf.buffer, bezierBuf.offset, 0);

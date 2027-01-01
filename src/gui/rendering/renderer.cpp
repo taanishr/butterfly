@@ -59,6 +59,7 @@ void Renderer::draw() {
     ctx.allocator.reclaim(completedFrame.load());
     rootTree.animationManager.advance(std::chrono::duration<double>(clock.now().time_since_epoch()).count());
     auto frameInfo = getFrameInfo();
+    ctx.frameInfo = frameInfo;
     auto appliedWrites = rootTree.applyWrites(ctx);
     if (!rootTree.requiresFrame(frameInfo)) return;
 
@@ -135,7 +136,7 @@ FrameInfo Renderer::getFrameInfo() {
     auto frameDimensions = this->view->drawableSize();
     auto scale = AppKit_Extensions::getContentScaleFactor(reinterpret_cast<void*>(this->view));
 
-    return {.width=static_cast<float>(frameDimensions.width)/2.0f, .height=static_cast<float>(frameDimensions.height)/2.0f, .scale = scale};
+    return {.width=static_cast<float>(frameDimensions.width)/scale, .height=static_cast<float>(frameDimensions.height)/scale, .scale = scale};
 }
 
 void Renderer::makeCurrent() {
