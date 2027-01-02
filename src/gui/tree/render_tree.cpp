@@ -22,14 +22,52 @@ namespace tree {
 
     void RenderTree::invalidateLayoutCache(TreeNode* node) {
         for (auto* cur = node; cur; cur = cur->parent) {
-            layoutCache.erase(cur->id);
+            nodeCache.erase(cur->id);
+        }
+    }
+
+    std::optional<IntrinsicResult> RenderTree::lookupIntrinsicCache(
+        uint64_t nodeId,
+        const Constraints& constraints,
+        const SizeRequest& req
+    ) const {
+        auto it = nodeCache.find(nodeId);
+        if (it == nodeCache.end()) {
+            return std::nullopt;
+        }
+        for (const auto& entry : it->second.intrinsics) {
+            if (entry.request == req && entry.constraints == constraints) {
+                return entry.result;
+            }
+        }
+        return std::nullopt;
+    }
+
+    void RenderTree::storeIntrinsicCache(
+        uint64_t nodeId,
+        const Constraints& constraints,
+        const SizeRequest& req,
+        const IntrinsicResult& result
+    ) {
+        auto& bucket = nodeCache[nodeId];
+        for (auto& entry : bucket.intrinsics) {
+            if (entry.request == req && entry.constraints == constraints) {
+                entry.result = result;
+                return;
+            }
+        }
+        if (bucket.intrinsics.size() < NodeCache::MaxIntrinsicEntries) {
+            bucket.intrinsics.push_back(IntrinsicCacheEntry{constraints, req, result});
+        } else {
+            bucket.intrinsics[bucket.nextIntrinsicSlot] = IntrinsicCacheEntry{constraints, req, result};
+            bucket.nextIntrinsicSlot = (bucket.nextIntrinsicSlot + 1) % NodeCache::MaxIntrinsicEntries;
         }
     }
 
     void RenderTree::markDirty(std::source_location source) {
         needsUpdate = true;
         renderOrderDirty = true;
-        layoutCache.clear();
+        nodeCache.clear();
         instrumentation::recordRenderOrderInvalidation(
             std::to_underlying(instrumentation::RenderOrderReason::FullTreeDirty)
         );
@@ -147,7 +185,7 @@ namespace tree {
     void RenderTree::markSubtreeDirty(TreeNode* node, DirtyBits bits) {
         if (!node || bits == DirtyBits::None) return;
         if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::Fixup)) {
-            layoutCache.erase(node->id);
+            nodeCache.erase(node->id);
         }
         node->dirtySelf |= bits;
         node->dirtySubtree |= bits;
@@ -333,7 +371,7 @@ namespace tree {
         for (const auto& pending : pendingDeletes) {
             for (auto* node : collectAllNodes(pending.get())) {
                 nodesById.erase(node->id);
-                layoutCache.erase(node->id);
+                nodeCache.erase(node->id);
             }
         }
         pendingDeletes.clear();
@@ -430,7 +468,6 @@ namespace tree {
         }
         // initial layout pass
         if (needsLayoutPass) {
-            sizeCache.clear();
             instrumentation::PhaseTimer timer{instrumentation::Phase::Layout};
             layoutPhase(root, frameInfo, rootConstraints);
         }
@@ -909,13 +946,13 @@ namespace tree {
             });
 
             if (!hasDirty(node->dirtySelf | node->dirtySubtree, DirtyBits::Layout) && node->layout.has_value()) {
-                auto it = layoutCache.find(node->id);
-                if (it != layoutCache.end() && it->second == *incomingEntry) {
+                auto it = nodeCache.find(node->id);
+                if (it != nodeCache.end() && it->second.layout.has_value() && *it->second.layout == *incomingEntry) {
                     return *node->layout;
                 }
             }
         } else if (mutate && node->getDisplay() == Display::None) {
-            layoutCache.erase(node->id);
+            nodeCache.erase(node->id);
         }
 
         if (mutate) {
@@ -942,6 +979,11 @@ namespace tree {
         SizeRequest sizeRequest = sizeRequestOverride
             ? std::move(*sizeRequestOverride)
             : SizeRequest {
+                .available = available,
+                .automaticWidth = (node->shared.position == Position::Absolute || node->shared.position == Position::Fixed) ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
+                .automaticHeight = AutomaticSizing::UseContent,
+                .automaticMinimumWidth = AutomaticMinimum::Zero,
+                .automaticMinimumHeight = AutomaticMinimum::Zero,
                 .position = node->shared.position,
                 .specified = {
                     .width = animationManager.width(node->animations[animation::Animatable::Width], node->shared.width),
@@ -952,7 +994,6 @@ namespace tree {
                     .width = node->shared.maxWidth ? SizeState{*node->shared.maxWidth} : SizeState{std::monostate{}},
                     .height = node->shared.maxHeight ? SizeState{*node->shared.maxHeight} : SizeState{std::monostate{}},
                 },
-                .available = available,
                 .top = node->shared.top,
                 .right = node->shared.right,
                 .bottom = node->shared.bottom,
@@ -967,10 +1008,6 @@ namespace tree {
                 .borderLeft = node->shared.border.leftWidth.value_or(node->shared.border.width),
                 .margins = prelayout.resolvedMargins,
                 .aspectRatio = node->shared.aspectRatio,
-                .automaticWidth = (node->shared.position == Position::Absolute || node->shared.position == Position::Fixed) ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
-                .automaticHeight = AutomaticSizing::UseContent,
-                .automaticMinimumWidth = AutomaticMinimum::Zero,
-                .automaticMinimumHeight = AutomaticMinimum::Zero,
             };
 
         if (intrinsicWidthRequestOverride.value_or(IntrinsicRequest::None) != IntrinsicRequest::None) {
@@ -983,7 +1020,7 @@ namespace tree {
             sizeRequest.resolvingIntrinsicHeight = true;
         }
 
-        auto sizeResult = evaluateSize(*this, node, frameInfo, constraints, sizeRequest, sizeCache);
+        auto sizeResult = evaluateSize(*this, node, frameInfo, constraints, sizeRequest);
 
         // what i should do now:
         // make this take in a size result instead of doing the computation separately
@@ -1025,19 +1062,19 @@ namespace tree {
 
         switch (display) {
             case style::Display::Flex: {
-                intrinsicResult = layout::flexPass(*this, node, std::get<layout::BlockState>(layout), constraints, childConstraints, frameInfo, sizeResult, sizeRequest, mutate, sizeCache);
+                intrinsicResult = layout::flexPass(*this, node, std::get<layout::BlockState>(layout), constraints, childConstraints, frameInfo, sizeResult, sizeRequest, mutate);
                 break;
             }
             case style::Display::Grid: {
-                intrinsicResult = layout::gridPass(*this, node, std::get<layout::BlockState>(layout), constraints, childConstraints, frameInfo, sizeResult, sizeRequest, mutate, sizeCache);
+                intrinsicResult = layout::gridPass(*this, node, std::get<layout::BlockState>(layout), constraints, childConstraints, frameInfo, sizeResult, sizeRequest, mutate);
                 break;
             }
             case style::Display::Block: {
-                intrinsicResult = layout::blockPass(*this, node, frameInfo, std::get<layout::BlockState>(layout), childConstraints, sizeRequest, sizeResult, mutate, sizeCache);
+                intrinsicResult = layout::blockPass(*this, node, frameInfo, std::get<layout::BlockState>(layout), childConstraints, sizeRequest, sizeResult, mutate);
                 break;
             }
             case style::Display::Inline: {
-                intrinsicResult = layout::inlinePass(*this, node, frameInfo, std::get<layout::InlineState>(layout), childConstraints, sizeRequest, mutate, sizeCache);
+                intrinsicResult = layout::inlinePass(*this, node, frameInfo, std::get<layout::InlineState>(layout), childConstraints, sizeRequest, mutate);
                 break;
             }
             case style::Display::None: {
@@ -1083,7 +1120,7 @@ namespace tree {
             node->dirtySelf |= DirtyBits::PostLayout | DirtyBits::Finalize;
 
             if (cacheable && incomingEntry.has_value()) {
-                layoutCache[node->id] = std::move(*incomingEntry);
+                nodeCache[node->id].layout = std::move(*incomingEntry);
             }
         }
 

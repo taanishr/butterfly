@@ -459,7 +459,6 @@ namespace layout {
         const FrameInfo& frameInfo;
         const SizePair& availableSize;
         bool mutate;
-        std::unordered_map<size_t, SizeResult>& sizeCache;
 
 
         float resolvedGap{};
@@ -473,10 +472,10 @@ namespace layout {
 
         FlexResolver(RenderTree& tree, TreeNode* node, const Constraints& parentConstraints,
                         const Constraints& childConstraints, FlexLayout flex, const FrameInfo& frameInfo,
-                        const SizePair& availableSize, bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache)
+                        const SizePair& availableSize, bool mutate)
             : tree{tree}, node{node}, parentConstraints{parentConstraints},
                 childConstraints{childConstraints}, flex{flex},
-                frameInfo{frameInfo}, availableSize{availableSize}, mutate{mutate}, sizeCache{sizeCache}
+                frameInfo{frameInfo}, availableSize{availableSize}, mutate{mutate}
         {}
 
         Constraints prepareChildConstraints();
@@ -487,5 +486,5 @@ namespace layout {
     std::optional<IntrinsicSizes> flexPass(
         RenderTree& tree, TreeNode* node, BlockState& state, const Constraints& constraints, const Constraints& childConstraints,
         const FrameInfo& frameInfo, const SizeResult& sizeResult, const SizeRequest& sizeRequest,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache);
+        bool mutate);
 }

@@ -105,13 +105,26 @@ enum class AutomaticMinimum {
 };
 
 struct SizeRequest {
+    bool resolvingIntrinsicWidth{false};
+    bool resolvingIntrinsicHeight{false};
+
+    SizePair override;  // externally imposed size for this evaluation
+    SizePair available;
+
+    AutomaticSizing automaticWidth;
+    AutomaticSizing automaticHeight;
+    AutomaticMinimum automaticMinimumWidth;
+    AutomaticMinimum automaticMinimumHeight;
+
+    // overrides if a consumer specifically wants them (i.e. flex)
+    std::optional<IntrinsicRequest> intrinsicWidthRequest;
+    std::optional<IntrinsicRequest> intrinsicHeightRequest;
+
     style::Position position;
 
     SizePair specified; // specified h/w
-    SizePair override;  // externally imposed size for this evaluation
     SizePair minimum; // minimums
     SizePair maximum; // maximums
-    SizePair available;
 
     std::optional<SizeState> top;
     std::optional<SizeState> right;
@@ -131,18 +144,6 @@ struct SizeRequest {
     ResolvedMargins margins; // margins (req for some sizing)
 
     std::optional<float> aspectRatio;
-    
-    AutomaticSizing automaticWidth;
-    AutomaticSizing automaticHeight;
-    AutomaticMinimum automaticMinimumWidth;
-    AutomaticMinimum automaticMinimumHeight;
-
-    // overrides if a consumer specifically wants them (i.e. flex)
-    std::optional<IntrinsicRequest> intrinsicWidthRequest;
-    std::optional<IntrinsicRequest> intrinsicHeightRequest;
-
-    bool resolvingIntrinsicWidth{false};
-    bool resolvingIntrinsicHeight{false};
 
     bool operator==(const SizeRequest&) const = default;
 };  
@@ -206,7 +207,8 @@ auto measureIntrinsicWidth(
     tree::TreeNode* node,
     const FrameInfo& frameInfo,
     const layout::Constraints&,
-    SizeRequest req
+    SizeRequest req,
+    bool useCache = true
 ) -> IntrinsicResult;
 auto measureIntrinsicHeight(
     tree::RenderTree& tree,
@@ -214,7 +216,8 @@ auto measureIntrinsicHeight(
     const FrameInfo& frameInfo,
     const layout::Constraints&,
     const SizeState& antiSize,
-    SizeRequest req
+    SizeRequest req,
+    bool useCache = true
 ) -> IntrinsicResult;
 
 // determine based on min/max/fit content and provided sizes
@@ -261,15 +264,11 @@ auto resolveInnerHeight(const SizeState& size, const PaddingResult& padding, con
 auto resolvePaddingBoxWidth(const SizeState& size, const BorderResult& border) -> SizeState;
 auto resolvePaddingBoxHeight(const SizeState& size, const BorderResult& border) -> SizeState;
 
-auto hashSize(const SizeState& size, std::size_t key) -> std::size_t;
-auto hashSizePair(const SizePair& size, std::size_t key) -> std::size_t;
-auto hashSizeRequest(const SizeRequest& sizeRequest, std::size_t key) -> std::size_t;
-
 auto evaluateSize(
     tree::RenderTree& tree,
     tree::TreeNode* node,
     const FrameInfo& frameInfo,
     const layout::Constraints& constraints,
     SizeRequest req,
-    std::optional<std::unordered_map<size_t, SizeResult>&> sizeCache = std::nullopt
+    bool useCache = true
 ) -> SizeResult;

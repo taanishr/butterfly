@@ -111,32 +111,8 @@ namespace layout {
             AlignItems effectiveAlign = flex.effectiveAlign(selfAlign);
 
             SizeRequest childRequest {
-                .position = childAsPtr->shared.position,
-                .specified = {
-                    .width = tree.animationManager.width(childAsPtr->animations[animation::Animatable::Width], childAsPtr->shared.width),
-                    .height = tree.animationManager.height(childAsPtr->animations[animation::Animatable::Height], childAsPtr->shared.height),
-                },
                 .override = {.width = std::monostate{}, .height = std::monostate{}},
-                .minimum = {.width = childAsPtr->shared.minWidth, .height = childAsPtr->shared.minHeight},
-                .maximum = {
-                    .width = childAsPtr->shared.maxWidth ? SizeState{*childAsPtr->shared.maxWidth} : SizeState{std::monostate{}},
-                    .height = childAsPtr->shared.maxHeight ? SizeState{*childAsPtr->shared.maxHeight} : SizeState{std::monostate{}},
-                },
                 .available = availableSize,
-                .top = childAsPtr->shared.top,
-                .right = childAsPtr->shared.right,
-                .bottom = childAsPtr->shared.bottom,
-                .left = childAsPtr->shared.left,
-                .paddingTop = childAsPtr->shared.paddingTop.value_or(childAsPtr->shared.padding),
-                .paddingRight = childAsPtr->shared.paddingRight.value_or(childAsPtr->shared.padding),
-                .paddingBottom = childAsPtr->shared.paddingBottom.value_or(childAsPtr->shared.padding),
-                .paddingLeft = childAsPtr->shared.paddingLeft.value_or(childAsPtr->shared.padding),
-                .borderTop = childAsPtr->shared.border.topWidth.value_or(childAsPtr->shared.border.width),
-                .borderRight = childAsPtr->shared.border.rightWidth.value_or(childAsPtr->shared.border.width),
-                .borderBottom = childAsPtr->shared.border.bottomWidth.value_or(childAsPtr->shared.border.width),
-                .borderLeft = childAsPtr->shared.border.leftWidth.value_or(childAsPtr->shared.border.width),
-                .margins = childAsPtr->preLayout->resolvedMargins,
-                .aspectRatio = childAsPtr->shared.aspectRatio,
                 .automaticWidth = AutomaticSizing::UseContent,
                 .automaticHeight = AutomaticSizing::UseContent,
                 // why this ternary?
@@ -159,6 +135,30 @@ namespace layout {
                                           ),
                 .intrinsicWidthRequest = flex.axis.isRow ? IntrinsicRequest::Both : IntrinsicRequest::None,
                 .intrinsicHeightRequest = flex.axis.isRow ? IntrinsicRequest::None : IntrinsicRequest::Both,
+                .position = childAsPtr->shared.position,
+                .specified = {
+                    .width = tree.animationManager.width(childAsPtr->animations[animation::Animatable::Width], childAsPtr->shared.width),
+                    .height = tree.animationManager.height(childAsPtr->animations[animation::Animatable::Height], childAsPtr->shared.height),
+                },
+                .minimum = {.width = childAsPtr->shared.minWidth, .height = childAsPtr->shared.minHeight},
+                .maximum = {
+                    .width = childAsPtr->shared.maxWidth ? SizeState{*childAsPtr->shared.maxWidth} : SizeState{std::monostate{}},
+                    .height = childAsPtr->shared.maxHeight ? SizeState{*childAsPtr->shared.maxHeight} : SizeState{std::monostate{}},
+                },
+                .top = childAsPtr->shared.top,
+                .right = childAsPtr->shared.right,
+                .bottom = childAsPtr->shared.bottom,
+                .left = childAsPtr->shared.left,
+                .paddingTop = childAsPtr->shared.paddingTop.value_or(childAsPtr->shared.padding),
+                .paddingRight = childAsPtr->shared.paddingRight.value_or(childAsPtr->shared.padding),
+                .paddingBottom = childAsPtr->shared.paddingBottom.value_or(childAsPtr->shared.padding),
+                .paddingLeft = childAsPtr->shared.paddingLeft.value_or(childAsPtr->shared.padding),
+                .borderTop = childAsPtr->shared.border.topWidth.value_or(childAsPtr->shared.border.width),
+                .borderRight = childAsPtr->shared.border.rightWidth.value_or(childAsPtr->shared.border.width),
+                .borderBottom = childAsPtr->shared.border.bottomWidth.value_or(childAsPtr->shared.border.width),
+                .borderLeft = childAsPtr->shared.border.leftWidth.value_or(childAsPtr->shared.border.width),
+                .margins = childAsPtr->preLayout->resolvedMargins,
+                .aspectRatio = childAsPtr->shared.aspectRatio,
             };
 
             /*
@@ -180,7 +180,7 @@ namespace layout {
                 }
             }
 
-            SizeResult childSizing = evaluateSize(tree, childAsPtr, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+            SizeResult childSizing = evaluateSize(tree, childAsPtr, frameInfo, preparedChildConstraints, childRequest);
 
             const SizeState& preferredMainSize = flex.axis.mainSize(childSizing.borderBoxSize);
             const auto& measuredMainIntrinsicSizes = flex.axis.isRow ? childSizing.widthIntrinsicSizes : childSizing.heightIntrinsicSizes;
@@ -242,18 +242,24 @@ namespace layout {
                 flex.axis.mainSize(childAvailableSize) = item.usedMainSize;
     
                 SizeRequest childRequest {
+                    .override = {.width = std::monostate{}, .height = std::monostate{}},
+                    .available = childAvailableSize,
+                    .automaticWidth = AutomaticSizing::UseContent,
+                    .automaticHeight = AutomaticSizing::UseContent,
+                    .automaticMinimumWidth = AutomaticMinimum::Zero,
+                    .automaticMinimumHeight = AutomaticMinimum::Zero,
+                    .intrinsicWidthRequest = flex.axis.isRow ? IntrinsicRequest::None : IntrinsicRequest::Both,
+                    .intrinsicHeightRequest = flex.axis.isRow ? IntrinsicRequest::Both : IntrinsicRequest::None,
                     .position = childNode->shared.position,
                     .specified = {
                         .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
                         .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                     },
-                    .override = {.width = std::monostate{}, .height = std::monostate{}},
                     .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
                     .maximum = {
                         .width = childNode->shared.maxWidth ? SizeState{*childNode->shared.maxWidth} : SizeState{std::monostate{}},
                         .height = childNode->shared.maxHeight ? SizeState{*childNode->shared.maxHeight} : SizeState{std::monostate{}},
                     },
-                    .available = childAvailableSize,
                     .top = childNode->shared.top,
                     .right = childNode->shared.right,
                     .bottom = childNode->shared.bottom,
@@ -268,13 +274,6 @@ namespace layout {
                     .borderLeft = childNode->shared.border.leftWidth.value_or(childNode->shared.border.width),
                     .margins = childNode->preLayout->resolvedMargins,
                     .aspectRatio = childNode->shared.aspectRatio,
-                    .automaticWidth = AutomaticSizing::UseContent,
-                    .automaticHeight = AutomaticSizing::UseContent,
-                    .automaticMinimumWidth = AutomaticMinimum::Zero,
-                    .automaticMinimumHeight = AutomaticMinimum::Zero,
-                    .intrinsicWidthRequest = flex.axis.isRow ? IntrinsicRequest::None : IntrinsicRequest::Both,
-                    .intrinsicHeightRequest = flex.axis.isRow ? IntrinsicRequest::Both : IntrinsicRequest::None,
-
                 };
 
                 flex.axis.mainSize(childRequest.override) = item.usedMainSize;
@@ -286,7 +285,7 @@ namespace layout {
                 }
 
 
-                SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+                SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest);
 
                 if (std::holds_alternative<float>(flex.axis.crossSize(childSizing.borderBoxSize))) {
                     item.hypotheticalCrossSize = std::get<float>(flex.axis.crossSize(childSizing.borderBoxSize));
@@ -373,18 +372,22 @@ namespace layout {
             preparedChildConstraints.availableWidth = childAvailableSize.width;
             preparedChildConstraints.availableHeight = childAvailableSize.height;
             SizeRequest childRequest {
+                .override = {.width = std::monostate{}, .height = std::monostate{}},
+                .available = childAvailableSize,
+                .automaticWidth = AutomaticSizing::UseContent,
+                .automaticHeight = AutomaticSizing::UseContent,
+                .automaticMinimumWidth = AutomaticMinimum::Zero,
+                .automaticMinimumHeight = AutomaticMinimum::Zero,
                 .position = childNode->shared.position,
                 .specified = {
                     .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
                     .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
-                .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
                 .maximum = {
                     .width = childNode->shared.maxWidth ? SizeState{*childNode->shared.maxWidth} : SizeState{std::monostate{}},
                     .height = childNode->shared.maxHeight ? SizeState{*childNode->shared.maxHeight} : SizeState{std::monostate{}},
                 },
-                .available = childAvailableSize,
                 .top = childNode->shared.top,
                 .right = childNode->shared.right,
                 .bottom = childNode->shared.bottom,
@@ -399,10 +402,6 @@ namespace layout {
                 .borderLeft = childNode->shared.border.leftWidth.value_or(childNode->shared.border.width),
                 .margins = childNode->preLayout->resolvedMargins,
                 .aspectRatio = childNode->shared.aspectRatio,
-                .automaticWidth = AutomaticSizing::UseContent,
-                .automaticHeight = AutomaticSizing::UseContent,
-                .automaticMinimumWidth = AutomaticMinimum::Zero,
-                .automaticMinimumHeight = AutomaticMinimum::Zero,
             };
 
             flex.axis.mainSize(childRequest.override) = placement.mainSize;
@@ -434,18 +433,22 @@ namespace layout {
                 : preparedChildConstraints.absoluteContainingBlock;
 
             SizeRequest childRequest {
+                .override = {.width = std::monostate{}, .height = std::monostate{}},
+                .available = {.width = containingBlock.width, .height = containingBlock.height},
+                .automaticWidth = AutomaticSizing::UseContent,
+                .automaticHeight = AutomaticSizing::UseContent,
+                .automaticMinimumWidth = AutomaticMinimum::Zero,
+                .automaticMinimumHeight = AutomaticMinimum::Zero,
                 .position = childNode->shared.position,
                 .specified = {
                     .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
                     .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
-                .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
                 .maximum = {
                     .width = childNode->shared.maxWidth ? SizeState{*childNode->shared.maxWidth} : SizeState{std::monostate{}},
                     .height = childNode->shared.maxHeight ? SizeState{*childNode->shared.maxHeight} : SizeState{std::monostate{}},
                 },
-                .available = {.width = containingBlock.width, .height = containingBlock.height},
                 .top = childNode->shared.top,
                 .right = childNode->shared.right,
                 .bottom = childNode->shared.bottom,
@@ -460,15 +463,11 @@ namespace layout {
                 .borderLeft = childNode->shared.border.leftWidth.value_or(childNode->shared.border.width),
                 .margins = childNode->preLayout->resolvedMargins,
                 .aspectRatio = childNode->shared.aspectRatio,
-                .automaticWidth = AutomaticSizing::UseContent,
-                .automaticHeight = AutomaticSizing::UseContent,
-                .automaticMinimumWidth = AutomaticMinimum::Zero,
-                .automaticMinimumHeight = AutomaticMinimum::Zero,
             };
 
             if (mutate) {
                 auto direction = parentConstraints.inheritedProperties.direction;
-                SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+                SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest);
 
                 float mainSize = std::holds_alternative<float>(flex.axis.mainSize(childSizing.borderBoxSize))
                     ? std::get<float>(flex.axis.mainSize(childSizing.borderBoxSize))
@@ -537,7 +536,7 @@ namespace layout {
     std::optional<IntrinsicSizes> flexPass(
         RenderTree& tree, TreeNode* node, BlockState& state, const Constraints& constraints, const Constraints& childConstraints,
         const FrameInfo& frameInfo, const SizeResult& sizeResult, const SizeRequest& sizeRequest,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache
+        bool mutate
     ) {
         auto flexDirection = node->shared.flexDirection;
         auto justifyContent = node->shared.justifyContent;
@@ -552,7 +551,7 @@ namespace layout {
 
         FlexResolver fr {
             tree, node, constraints, childConstraints, flexContext, frameInfo, sizeResult.innerSize,
-            mutate, sizeCache
+            mutate
         };
 
         fr.phaseB();

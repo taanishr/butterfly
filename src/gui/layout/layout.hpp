@@ -509,10 +509,10 @@ namespace layout {
     std::optional<IntrinsicSizes> blockPass(
         tree::RenderTree& tree, tree::TreeNode* node, const FrameInfo& frameInfo, BlockState& state,
         Constraints childConstraints, const SizeRequest& sizeRequest, const SizeResult& sizeResult,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache);
+        bool mutate);
 
     std::optional<IntrinsicSizes> inlinePass(
         tree::RenderTree& tree, tree::TreeNode* node, const FrameInfo& frameInfo, InlineState& state,
         Constraints childConstraints, const SizeRequest& sizeRequest,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache);
+        bool mutate);
 }

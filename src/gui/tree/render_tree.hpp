@@ -75,6 +75,8 @@ namespace tree {
         void finalizePhase(TreeNode* node, PostLayoutConstraints& constraints);
 
         void invalidateLayoutCache(TreeNode* node);
+        std::optional<IntrinsicResult> lookupIntrinsicCache(uint64_t nodeId, const Constraints& constraints, const SizeRequest& req) const;
+        void storeIntrinsicCache(uint64_t nodeId, const Constraints& constraints, const SizeRequest& req, const IntrinsicResult& result);
 
         layout::LayoutResult layoutRecursive(
             TreeNode* node,
@@ -122,7 +124,19 @@ namespace tree {
             bool operator==(const LayoutCacheEntry&) const = default;
         };
 
-        std::unordered_map<size_t, SizeResult> sizeCache;
-        std::unordered_map<uint64_t, LayoutCacheEntry> layoutCache;
+        struct IntrinsicCacheEntry {
+            Constraints constraints;
+            SizeRequest request;
+            IntrinsicResult result;
+        };
+
+        struct NodeCache {
+            static constexpr size_t MaxIntrinsicEntries = 16;
+            std::optional<LayoutCacheEntry> layout;
+            std::vector<IntrinsicCacheEntry> intrinsics;
+            uint8_t nextIntrinsicSlot{0};
+        };
+
+        std::unordered_map<uint64_t, NodeCache> nodeCache;
     };
 }

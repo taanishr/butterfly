@@ -1482,14 +1482,12 @@ namespace layout {
                                const Constraints& parentConstraints,
                                const Constraints& childConstraints,
                                const FrameInfo& frameInfo,
-                               const SizeResult& containerSize, bool mutate,
-                               std::unordered_map<size_t, SizeResult>& sizeCache)
+                               const SizeResult& containerSize, bool mutate)
         : tree{tree}, node{node}, parentConstraints{parentConstraints},
           childConstraints{childConstraints},
           alignItems{node->shared.alignItems},
           justifyItems{node->shared.justifyItems},
-          frameInfo{frameInfo}, containerSize{containerSize}, mutate{mutate},
-          sizeCache{sizeCache}
+          frameInfo{frameInfo}, containerSize{containerSize}, mutate{mutate}
     {}
 
     Constraints GridResolver::prepareChildConstraints() {
@@ -1572,18 +1570,26 @@ namespace layout {
             }
 
             SizeRequest childRequest {
+                .override = {.width = std::monostate{}, .height = std::monostate{}},
+                .available = containerSize.innerSize,
+                .automaticWidth = AutomaticSizing::UseContent,
+                .automaticHeight = AutomaticSizing::UseContent,
+                .automaticMinimumWidth = childNode->shared.overflow == Overflow::Scroll
+                    ? AutomaticMinimum::Zero
+                    : AutomaticMinimum::ContentBased,
+                .automaticMinimumHeight = AutomaticMinimum::Zero,
+                .intrinsicWidthRequest = IntrinsicRequest::Both,
+                .intrinsicHeightRequest = IntrinsicRequest::None,
                 .position = childNode->shared.position,
                 .specified = {
                     .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
                     .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
-                .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
                 .maximum = {
                     .width = childNode->shared.maxWidth ? SizeState{*childNode->shared.maxWidth} : SizeState{std::monostate{}},
                     .height = childNode->shared.maxHeight ? SizeState{*childNode->shared.maxHeight} : SizeState{std::monostate{}},
                 },
-                .available = containerSize.innerSize,
                 .top = childNode->shared.top,
                 .right = childNode->shared.right,
                 .bottom = childNode->shared.bottom,
@@ -1598,17 +1604,9 @@ namespace layout {
                 .borderLeft = childNode->shared.border.leftWidth.value_or(childNode->shared.border.width),
                 .margins = childNode->preLayout->resolvedMargins,
                 .aspectRatio = childNode->shared.aspectRatio,
-                .automaticWidth = AutomaticSizing::UseContent,
-                .automaticHeight = AutomaticSizing::UseContent,
-                .automaticMinimumWidth = childNode->shared.overflow == Overflow::Scroll
-                    ? AutomaticMinimum::Zero
-                    : AutomaticMinimum::ContentBased,
-                .automaticMinimumHeight = AutomaticMinimum::Zero,
-                .intrinsicWidthRequest = IntrinsicRequest::Both,
-                .intrinsicHeightRequest = IntrinsicRequest::None,
             };
 
-            const SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+            const SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest);
 
             const auto& intrinsicWidths = *childSizing.widthIntrinsicSizes;
             const float* preferredWidth = std::get_if<float>(&childSizing.borderBoxSize.width);
@@ -1723,18 +1721,28 @@ namespace layout {
             childAvailableSize.width = cellW;
 
             SizeRequest childRequest {
+                .override = {.width = std::monostate{}, .height = std::monostate{}},
+                .available = childAvailableSize,
+                .automaticWidth = effectiveJustify == JustifyItems::Stretch
+                    ? AutomaticSizing::UseAvailable
+                    : AutomaticSizing::UseContent,
+                .automaticHeight = AutomaticSizing::UseContent,
+                .automaticMinimumWidth = AutomaticMinimum::Zero,
+                .automaticMinimumHeight = childNode->shared.overflow == Overflow::Scroll
+                    ? AutomaticMinimum::Zero
+                    : AutomaticMinimum::ContentBased,
+                .intrinsicWidthRequest = IntrinsicRequest::None,
+                .intrinsicHeightRequest = IntrinsicRequest::Both,
                 .position = childNode->shared.position,
                 .specified = {
                     .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
                     .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
-                .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
                 .maximum = {
                     .width = childNode->shared.maxWidth ? SizeState{*childNode->shared.maxWidth} : SizeState{std::monostate{}},
                     .height = childNode->shared.maxHeight ? SizeState{*childNode->shared.maxHeight} : SizeState{std::monostate{}},
                 },
-                .available = childAvailableSize,
                 .top = childNode->shared.top,
                 .right = childNode->shared.right,
                 .bottom = childNode->shared.bottom,
@@ -1749,19 +1757,9 @@ namespace layout {
                 .borderLeft = childNode->shared.border.leftWidth.value_or(childNode->shared.border.width),
                 .margins = childNode->preLayout->resolvedMargins,
                 .aspectRatio = childNode->shared.aspectRatio,
-                .automaticWidth = effectiveJustify == JustifyItems::Stretch
-                    ? AutomaticSizing::UseAvailable
-                    : AutomaticSizing::UseContent,
-                .automaticHeight = AutomaticSizing::UseContent,
-                .automaticMinimumWidth = AutomaticMinimum::Zero,
-                .automaticMinimumHeight = childNode->shared.overflow == Overflow::Scroll
-                    ? AutomaticMinimum::Zero
-                    : AutomaticMinimum::ContentBased,
-                .intrinsicWidthRequest = IntrinsicRequest::None,
-                .intrinsicHeightRequest = IntrinsicRequest::Both,
             };
 
-            SizeResult childSizing = evaluateSize( tree, childNode, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+            SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest);
 
             const auto& intrinsicHeights = *childSizing.heightIntrinsicSizes;
             const float* preferredHeight = std::get_if<float>(&childSizing.borderBoxSize.height);
@@ -1886,18 +1884,26 @@ namespace layout {
             preparedChildConstraints.availableHeight = childAvailableSize.height;
 
             SizeRequest childRequest {
+                .override = {.width = std::monostate{}, .height = std::monostate{}},
+                .available = childAvailableSize,
+                .automaticWidth = effectiveJustify == JustifyItems::Stretch
+                    ? AutomaticSizing::UseAvailable
+                    : AutomaticSizing::UseContent,
+                .automaticHeight = effectiveAlign == AlignItems::Stretch
+                    ? AutomaticSizing::UseAvailable
+                    : AutomaticSizing::UseContent,
+                .automaticMinimumWidth = AutomaticMinimum::Zero,
+                .automaticMinimumHeight = AutomaticMinimum::Zero,
                 .position = childNode->shared.position,
                 .specified = {
                     .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
                     .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
-                .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
                 .maximum = {
                     .width = childNode->shared.maxWidth ? SizeState{*childNode->shared.maxWidth} : SizeState{std::monostate{}},
                     .height = childNode->shared.maxHeight ? SizeState{*childNode->shared.maxHeight} : SizeState{std::monostate{}},
                 },
-                .available = childAvailableSize,
                 .top = childNode->shared.top,
                 .right = childNode->shared.right,
                 .bottom = childNode->shared.bottom,
@@ -1912,17 +1918,9 @@ namespace layout {
                 .borderLeft = childNode->shared.border.leftWidth.value_or(childNode->shared.border.width),
                 .margins = childNode->preLayout->resolvedMargins,
                 .aspectRatio = childNode->shared.aspectRatio,
-                .automaticWidth = effectiveJustify == JustifyItems::Stretch
-                    ? AutomaticSizing::UseAvailable
-                    : AutomaticSizing::UseContent,
-                .automaticHeight = effectiveAlign == AlignItems::Stretch
-                    ? AutomaticSizing::UseAvailable
-                    : AutomaticSizing::UseContent,
-                .automaticMinimumWidth = AutomaticMinimum::Zero,
-                .automaticMinimumHeight = AutomaticMinimum::Zero
             };
 
-            const SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+            const SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest);
 
             const auto& margins = childNode->preLayout->resolvedMargins;
 
@@ -1953,18 +1951,22 @@ namespace layout {
                 : preparedChildConstraints.absoluteContainingBlock;
 
             SizeRequest childRequest {
+                .override = {.width = std::monostate{}, .height = std::monostate{}},
+                .available = {.width = containingBlock.width, .height = containingBlock.height},
+                .automaticWidth = AutomaticSizing::UseContent,
+                .automaticHeight = AutomaticSizing::UseContent,
+                .automaticMinimumWidth = AutomaticMinimum::Zero,
+                .automaticMinimumHeight = AutomaticMinimum::Zero,
                 .position = childNode->shared.position,
                 .specified = {
                     .width = tree.animationManager.width(childNode->animations[animation::Animatable::Width], childNode->shared.width),
                     .height = tree.animationManager.height(childNode->animations[animation::Animatable::Height], childNode->shared.height),
                 },
-                .override = {.width = std::monostate{}, .height = std::monostate{}},
                 .minimum = {.width = childNode->shared.minWidth, .height = childNode->shared.minHeight},
                 .maximum = {
                     .width = childNode->shared.maxWidth ? SizeState{*childNode->shared.maxWidth} : SizeState{std::monostate{}},
                     .height = childNode->shared.maxHeight ? SizeState{*childNode->shared.maxHeight} : SizeState{std::monostate{}},
                 },
-                .available = {.width = containingBlock.width, .height = containingBlock.height},
                 .top = childNode->shared.top,
                 .right = childNode->shared.right,
                 .bottom = childNode->shared.bottom,
@@ -1979,14 +1981,10 @@ namespace layout {
                 .borderLeft = childNode->shared.border.leftWidth.value_or(childNode->shared.border.width),
                 .margins = childNode->preLayout->resolvedMargins,
                 .aspectRatio = childNode->shared.aspectRatio,
-                .automaticWidth = AutomaticSizing::UseContent,
-                .automaticHeight = AutomaticSizing::UseContent,
-                .automaticMinimumWidth = AutomaticMinimum::Zero,
-                .automaticMinimumHeight = AutomaticMinimum::Zero,
             };
 
             if (mutate) {
-                SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest, sizeCache);
+                SizeResult childSizing = evaluateSize(tree, childNode, frameInfo, preparedChildConstraints, childRequest);
 
                 float containerWidth = std::holds_alternative<float>(containerSize.innerSize.width)
                     ? std::get<float>(containerSize.innerSize.width)
@@ -2016,11 +2014,11 @@ namespace layout {
     std::optional<IntrinsicSizes> gridPass(
         RenderTree& tree, TreeNode* node, BlockState& state, const Constraints& constraints, const Constraints& childConstraints,
         const FrameInfo& frameInfo, const SizeResult& sizeResult, const SizeRequest& sizeRequest,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache
+        bool mutate
     ) {
         GridResolver gr {
             tree, node, constraints, childConstraints, frameInfo, sizeResult,
-            mutate, sizeCache
+            mutate
         };
 
         gr.phaseB();

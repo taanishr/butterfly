@@ -118,6 +118,13 @@ namespace tree {
         }
 
         SizeRequest sizeRequest {
+            .available = {.width = constraints.availableWidth, .height = constraints.availableHeight},
+            .automaticWidth = (position == Position::Absolute || position == Position::Fixed) ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
+            .automaticHeight = AutomaticSizing::UseContent,
+            .automaticMinimumWidth = AutomaticMinimum::Zero,
+            .automaticMinimumHeight = AutomaticMinimum::Zero,
+            .intrinsicWidthRequest = IntrinsicRequest::None,
+            .intrinsicHeightRequest = IntrinsicRequest::None,
             .position = node->shared.position,
             .specified = {
                 .width = tree.animationManager.width(node->animations[animation::Animatable::Width], node->shared.width),
@@ -128,7 +135,6 @@ namespace tree {
                 .width = node->shared.maxWidth ? SizeState{*node->shared.maxWidth} : SizeState{std::monostate{}},
                 .height = node->shared.maxHeight ? SizeState{*node->shared.maxHeight} : SizeState{std::monostate{}},
             },
-            .available = {.width = constraints.availableWidth, .height = constraints.availableHeight},
             .top = node->shared.top,
             .right = node->shared.right,
             .bottom = node->shared.bottom,
@@ -143,15 +149,9 @@ namespace tree {
             .borderLeft = node->shared.border.leftWidth.value_or(node->shared.border.width),
             .margins = margins,
             .aspectRatio = node->shared.aspectRatio,
-            .automaticWidth = (position == Position::Absolute || position == Position::Fixed) ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
-            .automaticHeight = AutomaticSizing::UseContent,
-            .automaticMinimumWidth = AutomaticMinimum::Zero,
-            .automaticMinimumHeight = AutomaticMinimum::Zero,
-            .intrinsicWidthRequest = IntrinsicRequest::None,
-            .intrinsicHeightRequest = IntrinsicRequest::None,
         };
 
-        SizeResult sizeResult = evaluateSize(tree, node, frameInfo, constraints, sizeRequest);
+        SizeResult sizeResult = evaluateSize(tree, node, frameInfo, constraints, sizeRequest, false);
 
         Constraints childConstraints{};
         childConstraints.availableWidth = sizeResult.innerSize.width;

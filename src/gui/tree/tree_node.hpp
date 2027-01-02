@@ -272,7 +272,6 @@ namespace tree {
     // full blown inline context
     std::shared_ptr<layout::InlineFormattingContext> buildInlineBoxes(
         RenderTree& tree, TreeNode* node, const FrameInfo& frameInfo,
-        const Constraints& constraints, const SizeRequest& request, const InlineSizingInput& sizing,
-        std::optional<std::unordered_map<size_t, SizeResult>&> sizeCache);
+        const Constraints& constraints, const SizeRequest& request, const InlineSizingInput& sizing);
 
 }

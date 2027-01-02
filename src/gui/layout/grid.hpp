@@ -124,14 +124,12 @@ namespace layout {
         const FrameInfo&  frameInfo;
         const SizeResult& containerSize;
         bool              mutate;
-        std::unordered_map<size_t, SizeResult>& sizeCache;
 
         GridResolver(RenderTree& tree, TreeNode* node,
                      const Constraints& parentConstraints,
                      const Constraints& childConstraints,
                      const FrameInfo& frameInfo,
-                     const SizeResult& containerSize, bool mutate,
-                     std::unordered_map<size_t, SizeResult>& sizeCache);
+                     const SizeResult& containerSize, bool mutate);
 
         Constraints prepareChildConstraints();
         JustifyItems effectiveJustify(JustifySelf selfJustify);
@@ -145,5 +143,5 @@ namespace layout {
     std::optional<IntrinsicSizes> gridPass(
         RenderTree& tree, TreeNode* node, BlockState& state, const Constraints& constraints, const Constraints& childConstraints,
         const FrameInfo& frameInfo, const SizeResult& sizeResult, const SizeRequest& sizeRequest,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache);
+        bool mutate);
 }
