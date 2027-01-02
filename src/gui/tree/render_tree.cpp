@@ -7,9 +7,7 @@
 #include "common/overloaded.hpp"
 #include "tree_node.hpp"
 #include <algorithm>
-#include <cassert>
 #include <chrono>
-#include <cstdlib>
 #include <optional>
 #include <print>
 #include <utility>
@@ -433,8 +431,6 @@ namespace tree {
         // initial layout pass
         if (needsLayoutPass) {
             sizeCache.clear();
-            frameLayoutCacheHits = 0;
-            frameLayoutCacheMisses = 0;
             instrumentation::PhaseTimer timer{instrumentation::Phase::Layout};
             layoutPhase(root, frameInfo, rootConstraints);
         }
@@ -444,76 +440,6 @@ namespace tree {
         if (subtreeHasDirty(root, DirtyBits::PostLayout) || !root->layout.has_value()) {
             instrumentation::PhaseTimer timer{instrumentation::Phase::PostLayout};
             postLayoutPhase(root, frameInfo, rootPostLayoutConstraints);
-        }
-
-        static const bool verifyLayoutCache = [] {
-            const char* env = std::getenv("BUTTERFLY_VERIFY_LAYOUT_CACHE");
-            return env && env[0] == '1';
-        }();
-        if (verifyLayoutCache && needsLayoutPass) {
-            std::unordered_map<uint64_t, std::vector<layout::LayoutBox>> cachedBoxes;
-            auto snapshotBoxes = [&](auto& self, TreeNode* n) -> void {
-                if (!n || n->getDisplay() == Display::None) return;
-                if (n->layout.has_value()) {
-                    std::visit([&](const auto& state) {
-                        auto& boxes = cachedBoxes[n->id];
-                        boxes.reserve(state.boxFragments.size());
-                        for (const auto& f : state.boxFragments) {
-                            boxes.push_back(f.computedBox);
-                        }
-                    }, n->layout->layout);
-                }
-                for (auto& child : n->children) self(self, child.get());
-            };
-            snapshotBoxes(snapshotBoxes, root);
-
-            bypassLayoutCache = true;
-            sizeCache.clear();
-            layoutPhase(root, frameInfo, rootConstraints);
-            PostLayoutConstraints verifyPostConstraints = rootPostLayoutConstraints;
-            postLayoutPhase(root, frameInfo, verifyPostConstraints, true);
-            bypassLayoutCache = false;
-
-            auto compareBoxes = [&](auto& self, TreeNode* n) -> void {
-                if (!n || n->getDisplay() == Display::None) return;
-                if (n->layout.has_value()) {
-                    std::visit([&](const auto& state) {
-                        const auto it = cachedBoxes.find(n->id);
-                        bool match = it != cachedBoxes.end() && it->second.size() == state.boxFragments.size();
-                        if (match) {
-                            for (size_t i = 0; i < state.boxFragments.size(); ++i) {
-                                const auto& a = it->second[i];
-                                const auto& b = state.boxFragments[i].computedBox;
-                                if (a.x != b.x || a.y != b.y || a.width != b.width || a.height != b.height) {
-                                    match = false;
-                                    std::println(
-                                        "[verifyLayoutCache] mismatch node {} ({}) frag {}: cached=({},{},{},{}) vs uncached=({},{},{},{})",
-                                        n->id, n->metadata.displayName, i,
-                                        a.x, a.y, a.width, a.height,
-                                        b.x, b.y, b.width, b.height
-                                    );
-                                    break;
-                                }
-                            }
-                        } else {
-                            std::println(
-                                "[verifyLayoutCache] fragment count mismatch node {} ({})",
-                                n->id, n->metadata.displayName
-                            );
-                        }
-                        assert(match && "Temporal layout cache mismatch against forced uncached layout!");
-                    }, n->layout->layout);
-                }
-                for (auto& child : n->children) self(self, child.get());
-            };
-            compareBoxes(compareBoxes, root);
-            std::println(
-                "[verifyLayoutCache] frame {} OK (hits={}, misses={}, cached_nodes={})",
-                frameIndex,
-                frameLayoutCacheHits,
-                frameLayoutCacheMisses,
-                layoutCache.size()
-            );
         }
 
         if (subtreeHasDirty(root, DirtyBits::Finalize) || !root->finalized.has_value()) {
@@ -970,7 +896,6 @@ namespace tree {
         constraints.inheritedProperties.textAlign = node->inheritedProperties.textAlign;
 
         const bool cacheable = mutate
-            && !bypassLayoutCache
             && node->getDisplay() != Display::Inline
             && node->getDisplay() != Display::None;
 
@@ -986,11 +911,9 @@ namespace tree {
             if (!hasDirty(node->dirtySelf | node->dirtySubtree, DirtyBits::Layout) && node->layout.has_value()) {
                 auto it = layoutCache.find(node->id);
                 if (it != layoutCache.end() && it->second == *incomingEntry) {
-                    ++frameLayoutCacheHits;
                     return *node->layout;
                 }
             }
-            ++frameLayoutCacheMisses;
         } else if (mutate && node->getDisplay() == Display::None) {
             layoutCache.erase(node->id);
         }

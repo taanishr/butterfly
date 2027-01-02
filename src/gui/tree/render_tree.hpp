@@ -124,8 +124,5 @@ namespace tree {
 
         std::unordered_map<size_t, SizeResult> sizeCache;
         std::unordered_map<uint64_t, LayoutCacheEntry> layoutCache;
-        bool bypassLayoutCache{false};
-        uint64_t frameLayoutCacheHits{0};
-        uint64_t frameLayoutCacheMisses{0};
     };
 }
