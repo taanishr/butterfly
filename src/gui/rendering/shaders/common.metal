@@ -475,6 +475,7 @@ inline float shadow_coverage(float2 p, float2 halfExtent, CornerRadii radii, flo
     // absurdly cool; thanks https://madebyevan.com/shaders/fast-rounded-rectangle-shadows/
     float x = abs(d) / (sigma * M_SQRT2_F);
     float denominator = 1.0 + (0.278393 + (0.230389 + 0.078108 * x * x) * x) * x;
-    float tail = 0.5 / pow(denominator, 4.0);
+    float d2 = denominator * denominator;
+    float tail = 0.5 / (d2 * d2);
     return d >= 0.0 ? tail : 1.0 - tail;
 }
