@@ -1495,7 +1495,6 @@ namespace layout {
     Constraints GridResolver::prepareChildConstraints() {
         auto preparedChildConstraints = childConstraints;
         preparedChildConstraints.inheritedProperties = parentConstraints.inheritedProperties;
-        preparedChildConstraints.parentDisplay = Display::Grid;
 
         return preparedChildConstraints;
     }
@@ -1874,8 +1873,7 @@ namespace layout {
                 cellX = innerWidth - (cellX + cellW);
             }
 
-            preparedChildConstraints.origin = {cellX, cellY};
-            preparedChildConstraints.cursor = {cellX, cellY};
+            simd_float2 childPosition {cellX, cellY};
 
             AlignItems effectiveAlign = this->effectiveAlign(childNode->shared.alignSelf);
             JustifyItems effectiveJustify = this->effectiveJustify(childNode->shared.justifySelf);
@@ -1884,6 +1882,8 @@ namespace layout {
                 .width = cellW,
                 .height = cellH,
             };
+            preparedChildConstraints.availableWidth = childAvailableSize.width;
+            preparedChildConstraints.availableHeight = childAvailableSize.height;
 
             SizeRequest childRequest {
                 .position = childNode->shared.position,
@@ -1928,16 +1928,13 @@ namespace layout {
 
             // positioning adjustments
             auto childOrigin = computeChildOrigin(childNode, childSizing, effectiveJustify, effectiveAlign, cellW, cellH);
-            preparedChildConstraints.origin += childOrigin;
-            preparedChildConstraints.cursor += childOrigin;
-
-            preparedChildConstraints.origin.x += margins.left;
-            preparedChildConstraints.cursor.x += margins.left;
-            preparedChildConstraints.origin.y += margins.top;
-            preparedChildConstraints.cursor.y += margins.top;
+            childPosition += childOrigin;
+            childPosition.x += margins.left;
+            childPosition.y += margins.top;
 
             if (mutate) {
                 tree.layoutRecursive(childNode, frameInfo, preparedChildConstraints, mutate, childRequest);
+                tree::setNodeLocalOffset(childNode, childPosition);
             }
         }
 
@@ -1998,7 +1995,7 @@ namespace layout {
                     ? std::get<float>(containerSize.innerSize.height)
                     : gridLayout.rowIntrinsicSizes.maximum;
 
-                preparedChildConstraints.origin = computeChildOrigin(
+                simd_float2 oofPosition = computeChildOrigin(
                     childNode,
                     childSizing,
                     effectiveJustify(childNode->shared.justifySelf),
@@ -2006,9 +2003,12 @@ namespace layout {
                     containerWidth,
                     containerHeight
                 );
-                preparedChildConstraints.cursor = preparedChildConstraints.origin;
+                const auto& margins = childNode->preLayout->resolvedMargins;
+                oofPosition.x += margins.left;
+                oofPosition.y += margins.top;
 
                 tree.layoutRecursive(childNode, frameInfo, preparedChildConstraints, mutate, childRequest);
+                tree::setNodeLocalOffset(childNode, oofPosition);
             }
         }
     }
@@ -2031,13 +2031,7 @@ namespace layout {
         }
 
         if (sizeRequest.resolvingIntrinsicHeight) {
-            IntrinsicSizes contribution = resolveContributionHeight(gr.gridLayout.rowIntrinsicSizes, sizeResult);
-
-            if (!state.outOfFlow && !std::holds_alternative<float>(sizeResult.borderBoxSize.height)) {
-                state.siblingCursor.y += contribution.maximum;
-            }
-
-            return contribution;
+            return resolveContributionHeight(gr.gridLayout.rowIntrinsicSizes, sizeResult);
         }
 
         return std::nullopt;

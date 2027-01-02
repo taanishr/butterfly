@@ -7,7 +7,9 @@
 #include "common/overloaded.hpp"
 #include "tree_node.hpp"
 #include <algorithm>
+#include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <optional>
 #include <print>
 #include <utility>
@@ -20,9 +22,16 @@ namespace tree {
     using layout::IntrinsicSizes;
     using style::ClipUniform;
 
+    void RenderTree::invalidateLayoutCache(TreeNode* node) {
+        for (auto* cur = node; cur; cur = cur->parent) {
+            layoutCache.erase(cur->id);
+        }
+    }
+
     void RenderTree::markDirty(std::source_location source) {
         needsUpdate = true;
         renderOrderDirty = true;
+        layoutCache.clear();
         instrumentation::recordRenderOrderInvalidation(
             std::to_underlying(instrumentation::RenderOrderReason::FullTreeDirty)
         );
@@ -78,6 +87,10 @@ namespace tree {
         }
 
         DirtyBits selfBits = bits;
+        if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::Fixup)) {
+            invalidateLayoutCache(node);
+        }
+
         if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout)) {
             selfBits |= DirtyBits::PostLayout | DirtyBits::Finalize;
         }
@@ -112,6 +125,10 @@ namespace tree {
             markSubtreeDirty(node, selfBits & (DirtyBits::PostLayout | DirtyBits::Finalize));
         }
 
+        if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::Fixup)) {
+            invalidateLayoutCache(node);
+        }
+
         if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout)) {
             DirtyBits ancestorBits = DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
             for (auto* ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
@@ -131,6 +148,9 @@ namespace tree {
 
     void RenderTree::markSubtreeDirty(TreeNode* node, DirtyBits bits) {
         if (!node || bits == DirtyBits::None) return;
+        if (hasDirty(bits, DirtyBits::Atomize | DirtyBits::Layout | DirtyBits::Fixup)) {
+            layoutCache.erase(node->id);
+        }
         node->dirtySelf |= bits;
         node->dirtySubtree |= bits;
         for (auto& child : node->children) {
@@ -216,8 +236,11 @@ namespace tree {
         return renderOrderCache;
     }
 
-    void resolveInheritedProperties(TreeNode* node)
+    void resolveInheritedProperties(RenderTree& tree, TreeNode* node)
     {
+        const bool hadLayout = node->layout.has_value();
+        const auto prev = node->inheritedProperties;
+
         node->inheritedProperties = node->parent ? node->parent->inheritedProperties : layout::InheritedProperties{};
 
         if (node->shared.font) {
@@ -240,8 +263,21 @@ namespace tree {
             node->inheritedProperties.wordBreak = *node->shared.wordBreak;
         }
 
+        if (node->shared.textAlign) {
+            node->inheritedProperties.textAlign = *node->shared.textAlign;
+        }
+
+        if (hadLayout && node->inheritedProperties != prev) {
+            node->dirtySelf |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            node->dirtySubtree |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            for (auto* ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
+                ancestor->dirtySubtree |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            }
+            tree.invalidateLayoutCache(node);
+        }
+
         for (auto& child : node->children) {
-            resolveInheritedProperties(child.get());
+            resolveInheritedProperties(tree, child.get());
         }
     }
 
@@ -299,6 +335,7 @@ namespace tree {
         for (const auto& pending : pendingDeletes) {
             for (auto* node : collectAllNodes(pending.get())) {
                 nodesById.erase(node->id);
+                layoutCache.erase(node->id);
             }
         }
         pendingDeletes.clear();
@@ -325,13 +362,24 @@ namespace tree {
         if (!root) return;
 
 
-        rootCursor = simd_float2{0,0};
         rootConstraints = Constraints {
-            .origin = simd_float2{0,0},
-            .cursor = rootCursor,
             .availableWidth = frameInfo.width,
             .availableHeight = frameInfo.height,
-            .frameInfo = frameInfo,
+            .absoluteContainingBlock = {
+                .origin = {0, 0},
+                .width = frameInfo.width,
+                .height = frameInfo.height,
+            },
+            .fixedContainingBlock = {
+                .origin = {0, 0},
+                .width = frameInfo.width,
+                .height = frameInfo.height,
+            },
+        };
+
+        AtomizeConstraints rootAtomizeConstraints{};
+
+        PostLayoutConstraints rootPostLayoutConstraints {
             .containingBlock = {
                 .origin = {0, 0},
                 .width = frameInfo.width,
@@ -370,7 +418,7 @@ namespace tree {
 
         if (subtreeHasDirty(root, DirtyBits::Atomize) || !root->atomized.has_value()) {
             instrumentation::PhaseTimer timer{instrumentation::Phase::Atomize};
-            if (!atomizePhase(root, rootConstraints)) {
+            if (!atomizePhase(root, rootAtomizeConstraints)) {
                 return;
             }
         }
@@ -385,6 +433,8 @@ namespace tree {
         // initial layout pass
         if (needsLayoutPass) {
             sizeCache.clear();
+            frameLayoutCacheHits = 0;
+            frameLayoutCacheMisses = 0;
             instrumentation::PhaseTimer timer{instrumentation::Phase::Layout};
             layoutPhase(root, frameInfo, rootConstraints);
         }
@@ -393,12 +443,82 @@ namespace tree {
         // postLayout: resolve global positions (serial, top-down) + reconcile atoms
         if (subtreeHasDirty(root, DirtyBits::PostLayout) || !root->layout.has_value()) {
             instrumentation::PhaseTimer timer{instrumentation::Phase::PostLayout};
-            postLayoutPhase(root, frameInfo, rootConstraints);
+            postLayoutPhase(root, frameInfo, rootPostLayoutConstraints);
+        }
+
+        static const bool verifyLayoutCache = [] {
+            const char* env = std::getenv("BUTTERFLY_VERIFY_LAYOUT_CACHE");
+            return env && env[0] == '1';
+        }();
+        if (verifyLayoutCache && needsLayoutPass) {
+            std::unordered_map<uint64_t, std::vector<layout::LayoutBox>> cachedBoxes;
+            auto snapshotBoxes = [&](auto& self, TreeNode* n) -> void {
+                if (!n || n->getDisplay() == Display::None) return;
+                if (n->layout.has_value()) {
+                    std::visit([&](const auto& state) {
+                        auto& boxes = cachedBoxes[n->id];
+                        boxes.reserve(state.boxFragments.size());
+                        for (const auto& f : state.boxFragments) {
+                            boxes.push_back(f.computedBox);
+                        }
+                    }, n->layout->layout);
+                }
+                for (auto& child : n->children) self(self, child.get());
+            };
+            snapshotBoxes(snapshotBoxes, root);
+
+            bypassLayoutCache = true;
+            sizeCache.clear();
+            layoutPhase(root, frameInfo, rootConstraints);
+            PostLayoutConstraints verifyPostConstraints = rootPostLayoutConstraints;
+            postLayoutPhase(root, frameInfo, verifyPostConstraints, true);
+            bypassLayoutCache = false;
+
+            auto compareBoxes = [&](auto& self, TreeNode* n) -> void {
+                if (!n || n->getDisplay() == Display::None) return;
+                if (n->layout.has_value()) {
+                    std::visit([&](const auto& state) {
+                        const auto it = cachedBoxes.find(n->id);
+                        bool match = it != cachedBoxes.end() && it->second.size() == state.boxFragments.size();
+                        if (match) {
+                            for (size_t i = 0; i < state.boxFragments.size(); ++i) {
+                                const auto& a = it->second[i];
+                                const auto& b = state.boxFragments[i].computedBox;
+                                if (a.x != b.x || a.y != b.y || a.width != b.width || a.height != b.height) {
+                                    match = false;
+                                    std::println(
+                                        "[verifyLayoutCache] mismatch node {} ({}) frag {}: cached=({},{},{},{}) vs uncached=({},{},{},{})",
+                                        n->id, n->metadata.displayName, i,
+                                        a.x, a.y, a.width, a.height,
+                                        b.x, b.y, b.width, b.height
+                                    );
+                                    break;
+                                }
+                            }
+                        } else {
+                            std::println(
+                                "[verifyLayoutCache] fragment count mismatch node {} ({})",
+                                n->id, n->metadata.displayName
+                            );
+                        }
+                        assert(match && "Temporal layout cache mismatch against forced uncached layout!");
+                    }, n->layout->layout);
+                }
+                for (auto& child : n->children) self(self, child.get());
+            };
+            compareBoxes(compareBoxes, root);
+            std::println(
+                "[verifyLayoutCache] frame {} OK (hits={}, misses={}, cached_nodes={})",
+                frameIndex,
+                frameLayoutCacheHits,
+                frameLayoutCacheMisses,
+                layoutCache.size()
+            );
         }
 
         if (subtreeHasDirty(root, DirtyBits::Finalize) || !root->finalized.has_value()) {
             instrumentation::PhaseTimer timer{instrumentation::Phase::Finalize};
-            finalizePhase(root, rootConstraints);
+            finalizePhase(root, rootPostLayoutConstraints);
         }
 
         scheduleAnimations(root);
@@ -425,7 +545,7 @@ namespace tree {
     // consider safer way of accessing cache?
     std::expected<void, bidi::BidiError> RenderTree::atomizePhase(
         TreeNode* node,
-        Constraints& constraints
+        AtomizeConstraints& constraints
     ) {
         if (node->getDisplay() == Display::None) {
             return {};
@@ -443,6 +563,7 @@ namespace tree {
         constraints.inheritedProperties.lineHeight = node->inheritedProperties.lineHeight;
         constraints.inheritedProperties.whiteSpace = node->inheritedProperties.whiteSpace;
         constraints.inheritedProperties.wordBreak = node->inheritedProperties.wordBreak;
+        constraints.inheritedProperties.textAlign = node->inheritedProperties.textAlign;
 
         if (hasDirty(node->dirtySelf, DirtyBits::Atomize)) {
             instrumentation::recordRecompute(node->id, instrumentation::Phase::Atomize, instrumentation::RecomputeReason::Dirty);
@@ -450,9 +571,14 @@ namespace tree {
             auto atomized = node->element->atomize(constraints, shared);
             node->atomized = atomized;
             node->dirtySelf |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            node->dirtySubtree |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            for (auto* ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
+                ancestor->dirtySubtree |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            }
+            invalidateLayoutCache(node);
         }
 
-        Constraints childConstraints = constraints;
+        AtomizeConstraints childConstraints = constraints;
         auto childBidiInputs = prepareChildBidiInputs(
             node,
             childConstraints.inheritedProperties.direction
@@ -672,7 +798,7 @@ namespace tree {
 
     void RenderTree::fixupPhase(TreeNode* node) {
         resolveBoxStructure(*this, node);
-        resolveInheritedProperties(node);
+        resolveInheritedProperties(*this, node);
     }
 
     void buildCollapsedChains(
@@ -787,7 +913,9 @@ namespace tree {
             .bottomChainId = propagatedBottomChain->id
         };
 
-        node->preLayout = PreLayoutResult{};
+        if (!node->preLayout.has_value()) {
+            node->preLayout = PreLayoutResult{};
+        }
 
         node->preLayout->marginMetadata = marginMetadata;
     }
@@ -799,7 +927,7 @@ namespace tree {
 
         buildCollapsedChains(node, collapsedChainMap, nextChainId, nullptr, nullptr);
 
-        precomputeMargins(*this, node, constraints, collapsedChainMap);
+        precomputeMargins(*this, node, frameInfo, constraints, collapsedChainMap);
     }
 
     // this should exist for entry pt reasons; makes sense
@@ -808,7 +936,19 @@ namespace tree {
         const FrameInfo& frameInfo,
         Constraints constraints
     ) {
-        layoutRecursive(node, frameInfo, constraints, true);
+        auto rootResult = layoutRecursive(node, frameInfo, constraints, true);
+        if (node->getDisplay() != Display::None && node->preLayout.has_value()) {
+            const layout::FlowCursor rootFlow{};
+            const auto rootInput = layout::toLayoutInput(node->shared, node->getDisplay());
+            const simd_float2 rootOffset = layout::resolvePosition(layout::PositionResolutionContext {
+                .flow = rootFlow,
+                .constraints = constraints,
+                .layoutInput = rootInput,
+                .sizeResult = rootResult.sizeResult,
+                .margins = node->preLayout->resolvedMargins,
+            });
+            setNodeLocalOffset(node, rootOffset);
+        }
     }
 
     LayoutResult RenderTree::layoutRecursive(
@@ -818,11 +958,52 @@ namespace tree {
         bool mutate,
         std::optional<SizeRequest> sizeRequestOverride, // not a fan of these two sources of truth existing
         std::optional<IntrinsicRequest> intrinsicWidthRequestOverride,
-        std::optional<IntrinsicRequest> intrinsicHeightRequestOverride
+        std::optional<IntrinsicRequest> intrinsicHeightRequestOverride,
+        const layout::FlowCursor* flow,
+        const layout::InlineFormattingInput* inlineFormatting
     ) {
         constraints.inheritedProperties.font = node->inheritedProperties.font;
         constraints.inheritedProperties.fontSize = node->inheritedProperties.fontSize;
         constraints.inheritedProperties.lineHeight = node->inheritedProperties.lineHeight;
+        constraints.inheritedProperties.whiteSpace = node->inheritedProperties.whiteSpace;
+        constraints.inheritedProperties.wordBreak = node->inheritedProperties.wordBreak;
+        constraints.inheritedProperties.textAlign = node->inheritedProperties.textAlign;
+
+        const bool cacheable = mutate
+            && !bypassLayoutCache
+            && node->getDisplay() != Display::Inline
+            && node->getDisplay() != Display::None;
+
+        std::optional<LayoutCacheEntry> incomingEntry;
+        if (cacheable) {
+            incomingEntry.emplace(LayoutCacheEntry {
+                .constraints = constraints,
+                .sizeRequestOverride = sizeRequestOverride,
+                .intrinsicWidthRequestOverride = intrinsicWidthRequestOverride,
+                .intrinsicHeightRequestOverride = intrinsicHeightRequestOverride,
+            });
+
+            if (!hasDirty(node->dirtySelf | node->dirtySubtree, DirtyBits::Layout) && node->layout.has_value()) {
+                auto it = layoutCache.find(node->id);
+                if (it != layoutCache.end() && it->second == *incomingEntry) {
+                    ++frameLayoutCacheHits;
+                    return *node->layout;
+                }
+            }
+            ++frameLayoutCacheMisses;
+        } else if (mutate && node->getDisplay() == Display::None) {
+            layoutCache.erase(node->id);
+        }
+
+        if (mutate) {
+            instrumentation::recordRecompute(
+                node->id,
+                instrumentation::Phase::Layout,
+                hasDirty(node->dirtySelf, DirtyBits::Layout)
+                    ? instrumentation::RecomputeReason::Dirty
+                    : instrumentation::RecomputeReason::AncestorRecomputed
+            );
+        }
 
         auto& atomized = *node->atomized;
         auto& prelayout = *node->preLayout;
@@ -881,53 +1062,31 @@ namespace tree {
 
         auto sizeResult = evaluateSize(*this, node, frameInfo, constraints, sizeRequest, sizeCache);
 
-
-        constraints.resolvedMargins = prelayout.resolvedMargins;
-        constraints.computedDisplay = node->getDisplay();
-
         // what i should do now:
         // make this take in a size result instead of doing the computation separately
-        auto [layout, childConstraints] = node->element->layout(constraints, node->shared, atomized, sizeResult);
+        auto [layout, childConstraints] = node->element->layout(
+            constraints,
+            flow,
+            inlineFormatting,
+            node->getDisplay(),
+            prelayout.resolvedMargins,
+            node->shared,
+            atomized,
+            sizeResult
+        );
 
         childConstraints.inheritedProperties = constraints.inheritedProperties;
-        childConstraints.textOverflow = constraints.textOverflow;
-
-        if (node->shared.overflow != Overflow::Visible) {
-            childConstraints.textOverflow = node->shared.textOverflow;
-        }
-
-        // local during layout (so origin always 0.0; becomes non-local in post-layout)
-        // skip inline bc thats how this works i think
-        if (node->getDisplay() != Display::Inline) {
-            childConstraints.containingBlock = {
-                .origin = {0.0f, 0.0f},
-                .width = sizeResult.innerSize.width,
-                .height = sizeResult.innerSize.height,
-            };
-        }
-
-        simd_float2 flowOrigin{};
-        if (const auto* block = std::get_if<layout::BlockState>(&layout)) {
-            const auto& innerBox = block->boxFragments.front().computedInnerBox;
-            flowOrigin = {innerBox.x, innerBox.y};
-        }
 
         // here: absolute replaces its containing block if
         // not static or is transformed
         if (node->shared.position != Position::Static || node->shared.transform) {
-            const auto paddingBox = std::visit([](const auto& state) {
-                return layout::boundingBox(state.boxFragments).computedPaddingBox;
-            }, layout);
-
             childConstraints.absoluteContainingBlock = {
                 .origin = {0.0f, 0.0f},
                 .width = sizeResult.paddingBoxSize.width,
                 .height = sizeResult.paddingBoxSize.height,
-                .flowOffset = flowOrigin - simd_float2{paddingBox.x, paddingBox.y},
             };
         } else {
             childConstraints.absoluteContainingBlock = constraints.absoluteContainingBlock;
-            childConstraints.absoluteContainingBlock.flowOffset += flowOrigin;
         }
 
         // here; fixed replaces its containing block if transformed
@@ -935,17 +1094,6 @@ namespace tree {
             childConstraints.fixedContainingBlock = childConstraints.absoluteContainingBlock;
         } else {
             childConstraints.fixedContainingBlock = constraints.fixedContainingBlock;
-            childConstraints.fixedContainingBlock.flowOffset += flowOrigin;
-        }
-
-        if (node->shared.overflow == Overflow::Scroll) {
-            childConstraints.scrollport = {
-                .origin = {0.0f, 0.0f},
-                .width = sizeResult.paddingBoxSize.width,
-                .height = sizeResult.paddingBoxSize.height,
-            };
-        } else {
-            childConstraints.scrollport = constraints.scrollport;
         }
 
         std::optional<IntrinsicSizes> intrinsicResult;
@@ -990,15 +1138,46 @@ namespace tree {
         };
 
         if (mutate) {
+            // Preserve previous frame's global computed boxes so postLayoutPhase can detect
+            // whether this node's global geometry actually changed before cascading to cached children.
+            if (node->layout.has_value() && node->layout->layout.index() == output.layout.index()) {
+                std::visit([&](const auto& prevState) {
+                    using StateT = std::decay_t<decltype(prevState)>;
+                    auto& nextState = std::get<StateT>(output.layout);
+                    if (prevState.boxFragments.size() == nextState.boxFragments.size()) {
+                        for (size_t i = 0; i < prevState.boxFragments.size(); ++i) {
+                            nextState.boxFragments[i].computedBox = prevState.boxFragments[i].computedBox;
+                            nextState.boxFragments[i].computedPaddingBox = prevState.boxFragments[i].computedPaddingBox;
+                            nextState.boxFragments[i].computedInnerBox = prevState.boxFragments[i].computedInnerBox;
+                        }
+                    }
+                    nextState.clipUniforms = prevState.clipUniforms;
+                }, node->layout->layout);
+            }
+
             node->layout = output;
             clearDirty(node, DirtyBits::Layout);
             node->dirtySelf |= DirtyBits::PostLayout | DirtyBits::Finalize;
+
+            if (cacheable && incomingEntry.has_value()) {
+                layoutCache[node->id] = std::move(*incomingEntry);
+            }
         }
 
         return output;
     }
 
-    void RenderTree::postLayoutPhase(TreeNode* node, const FrameInfo& frameInfo, Constraints& constraints) {
+    static bool layoutBoxEqual(const layout::LayoutBox& a, const layout::LayoutBox& b) {
+        return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+    }
+
+    static bool matrixEqual(const simd_float3x3& a, const simd_float3x3& b) {
+        return simd_equal(a.columns[0], b.columns[0])
+            && simd_equal(a.columns[1], b.columns[1])
+            && simd_equal(a.columns[2], b.columns[2]);
+    }
+
+    void RenderTree::postLayoutPhase(TreeNode* node, const FrameInfo& frameInfo, PostLayoutConstraints& constraints, bool ancestorMoved) {
         if (node->getDisplay() == Display::None) {
             return;
         }
@@ -1008,24 +1187,41 @@ namespace tree {
         constraints.inheritedProperties.lineHeight = node->inheritedProperties.lineHeight;
         constraints.inheritedProperties.whiteSpace = node->inheritedProperties.whiteSpace;
         constraints.inheritedProperties.wordBreak = node->inheritedProperties.wordBreak;
+        constraints.inheritedProperties.textAlign = node->inheritedProperties.textAlign;
 
-        if (!hasDirty(node->dirtySelf, DirtyBits::PostLayout)) {
+        if (!hasDirty(node->dirtySelf, DirtyBits::PostLayout) && !ancestorMoved) {
             return;
         }
-        instrumentation::recordRecompute(node->id, instrumentation::Phase::PostLayout, instrumentation::RecomputeReason::Dirty);
+        instrumentation::recordRecompute(
+            node->id,
+            instrumentation::Phase::PostLayout,
+            hasDirty(node->dirtySelf, DirtyBits::PostLayout)
+                ? instrumentation::RecomputeReason::Dirty
+                : instrumentation::RecomputeReason::AncestorRecomputed
+        );
 
         auto& result = *node->layout;
         const auto& paddingBoxSize = result.sizeResult.paddingBoxSize;
 
+        const bool hadPrevFinalized = node->finalized.has_value();
+        layout::LayoutBox prevBorderBox{};
+        layout::LayoutBox prevPaddingBox{};
+        layout::LayoutBox prevInnerBox{};
+        size_t prevClipCount = 0;
+        std::visit([&](const auto& state) {
+            if (!state.boxFragments.empty()) {
+                prevBorderBox = state.boxFragments.front().computedBox;
+                prevPaddingBox = state.boxFragments.front().computedPaddingBox;
+                prevInnerBox = state.boxFragments.front().computedInnerBox;
+            }
+            prevClipCount = state.clipUniforms.size();
+        }, result.layout);
+        const simd_float3x3 prevTransform = node->transform;
+        const float prevOpacity = node->effectiveOpacity;
+
 
         auto position = node->shared.position;
-        
-        ContainingBlock containingBlock = constraints.containingBlock;
-        if (position == Position::Fixed) {
-            containingBlock = constraints.fixedContainingBlock;
-        } else if (position == Position::Absolute) {
-            containingBlock = constraints.absoluteContainingBlock;
-        }
+        simd_float2 resolvedDelta = constraints.containingBlock.origin;
 
         std::visit([&](auto& layout) {
             // reset computed box to local variants
@@ -1036,69 +1232,29 @@ namespace tree {
             }
             layout.atomOffsets = layout.localAtomOffsets;
 
-            // resolve right / bottom positioning
-            // we only know how to position it after its size has been determiend
-            if (layout.outOfFlow) {
-                const auto& margins = node->preLayout->resolvedMargins;
-                bool isRtl = constraints.inheritedProperties.direction == layout::Direction::rtl;
-
-                std::optional<Size> rightInset = (!node->shared.left.has_value() || isRtl) ? node->shared.right : std::nullopt;
-                std::optional<Size> bottomInset = !node->shared.top.has_value() ? node->shared.bottom : std::nullopt;
-
-                if (rightInset) {
-                    SizeState containingBlockWidth = calculateSize(containingBlock.width, std::monostate{});
-                    SizeState right = calculateSize(*rightInset, containingBlock.width);
-                    if (std::holds_alternative<float>(containingBlockWidth) && std::holds_alternative<float>(right)) {
-                        const auto bounds = layout::boundingBox(layout.boxFragments).computedBox;
-                        float newX = std::get<float>(containingBlockWidth) - margins.right - bounds.width - std::get<float>(right);
-                        float deltaX = newX - bounds.x;
-                        for (auto& fragment : layout.boxFragments) {
-                            fragment.computedBox.x += deltaX;
-                            fragment.computedPaddingBox.x += deltaX;
-                            fragment.computedInnerBox.x += deltaX;
-                        }
-                        for (auto& offset : layout.atomOffsets) {
-                            offset.x += deltaX;
-                        }
-                    }
-                }
-
-                if (bottomInset) {
-                    SizeState containingBlockHeight = calculateSize(containingBlock.height, std::monostate{});
-                    SizeState bottom = calculateSize(*bottomInset, containingBlock.height);
-                    if (std::holds_alternative<float>(containingBlockHeight) && std::holds_alternative<float>(bottom)) {
-                        const auto bounds = layout::boundingBox(layout.boxFragments).computedBox;
-                        float newY = std::get<float>(containingBlockHeight) - margins.bottom - bounds.height - std::get<float>(bottom);
-                        float deltaY = newY - bounds.y;
-                        for (auto& fragment : layout.boxFragments) {
-                            fragment.computedBox.y += deltaY;
-                            fragment.computedPaddingBox.y += deltaY;
-                            fragment.computedInnerBox.y += deltaY;
-                        }
-                        for (auto& offset : layout.atomOffsets) {
-                            offset.y += deltaY;
-                        }
-                    }
-                }
-            }
-
-            // establish post layout constraints
-            simd_float2 baseOrigin = containingBlock.origin;
+            const auto localBounds = layout::boundingBox(layout.boxFragments).computedBox;
+            const auto layoutInput = layout::toLayoutInput(node->shared, node->getDisplay());
+            resolvedDelta = layout::resolvePosition(layout::PostLayoutPositionContext {
+                .constraints = constraints,
+                .layoutInput = layoutInput,
+                .localBounds = localBounds,
+                .localOffset = layout.localOffset,
+                .margins = node->preLayout->resolvedMargins,
+            });
 
             for (auto& fragment : layout.boxFragments) {
-                fragment.computedBox.x += baseOrigin.x;
-                fragment.computedBox.y += baseOrigin.y;
-                fragment.computedPaddingBox.x += baseOrigin.x;
-                fragment.computedPaddingBox.y += baseOrigin.y;
-                fragment.computedInnerBox.x += baseOrigin.x;
-                fragment.computedInnerBox.y += baseOrigin.y;
+                fragment.computedBox.x += resolvedDelta.x;
+                fragment.computedBox.y += resolvedDelta.y;
+                fragment.computedPaddingBox.x += resolvedDelta.x;
+                fragment.computedPaddingBox.y += resolvedDelta.y;
+                fragment.computedInnerBox.x += resolvedDelta.x;
+                fragment.computedInnerBox.y += resolvedDelta.y;
             }
             for (auto& offset : layout.atomOffsets) {
-                offset.x += baseOrigin.x;
-                offset.y += baseOrigin.y;
+                offset.x += resolvedDelta.x;
+                offset.y += resolvedDelta.y;
             }
 
-            
             size_t clipCount = constraints.clipUniforms.size();
             if (position == Position::Absolute) {
                 clipCount = constraints.absoluteContainingBlock.clipCount;
@@ -1109,81 +1265,6 @@ namespace tree {
                 constraints.clipUniforms.begin(),
                 constraints.clipUniforms.begin() + clipCount
             );
-
-            // sticky adjustment
-            if (position == Position::Sticky) {
-                const auto bounds = layout::boundingBox(layout.boxFragments).computedBox;
-                float stickyX = bounds.x;
-                float stickyY = bounds.y;
-
-                // sticky insets resolve against scrolport
-                auto top = node->shared.top ? calculateSize(*node->shared.top, constraints.scrollport.height) : std::monostate{};
-                auto bottom = node->shared.bottom ? calculateSize(*node->shared.bottom, constraints.scrollport.height) : std::monostate{};
-                auto left = node->shared.left ? calculateSize(*node->shared.left, constraints.scrollport.width) : std::monostate{};
-                auto right = node->shared.right ? calculateSize(*node->shared.right, constraints.scrollport.width) : std::monostate{};
-
-
-                auto scrollportHeight = calculateSize(constraints.scrollport.height, std::monostate{});
-                auto scrollportWidth = calculateSize(constraints.scrollport.width, std::monostate{});
-
-                // determine sticky x/y after inset adjustment
-                if (std::holds_alternative<float>(top)) {
-                    auto resolvedTop = std::get<float>(top);
-                    stickyY = std::max(stickyY, constraints.scrollport.origin.y + resolvedTop);
-                }   
-
-                if (std::holds_alternative<float>(bottom) && std::holds_alternative<float>(scrollportHeight)) {
-                    auto resolvedBottom = std::get<float>(bottom);
-                    auto resolvedScrollportHeight = std::get<float>(scrollportHeight);
-                    stickyY = std::min(stickyY, constraints.scrollport.origin.y + resolvedScrollportHeight - resolvedBottom - bounds.height);
-                }
-
-                if (std::holds_alternative<float>(left)) {
-                    auto resolvedLeft = std::get<float>(left);
-                    stickyX = std::max(stickyX, constraints.scrollport.origin.x + resolvedLeft);
-                }
-
-                if (std::holds_alternative<float>(right) && std::holds_alternative<float>(scrollportWidth)) {
-                    auto resolvedRight = std::get<float>(right);
-                    auto resolvedScrollportWidth = std::get<float>(scrollportWidth);
-                    stickyX = std::min(stickyX, constraints.scrollport.origin.x + resolvedScrollportWidth - resolvedRight - bounds.width);
-                }
-
-                // clamp inside containing block
-                auto containingBlockWidth = calculateSize(containingBlock.width, std::monostate{});
-                auto containingBlockHeight = calculateSize(containingBlock.height, std::monostate{});
-                const auto& margins = node->preLayout->resolvedMargins;
-
-                if (std::holds_alternative<float>(containingBlockWidth)) {
-                    auto resolvedContainingBlockWidth = std::get<float>(containingBlockWidth);
-                    auto minimumX = std::min(bounds.x, containingBlock.origin.x + margins.left);
-                    auto maximumX = std::max(bounds.x, containingBlock.origin.x + resolvedContainingBlockWidth - margins.right - bounds.width);
-                    stickyX = std::clamp(stickyX, minimumX, maximumX);
-                }
-
-                if (std::holds_alternative<float>(containingBlockHeight)) {
-                    auto resolvedContainingBlockHeight = std::get<float>(containingBlockHeight);
-                    auto minimumY = std::min(bounds.y, containingBlock.origin.y + margins.top);
-                    auto maximumY = std::max(bounds.y, containingBlock.origin.y + resolvedContainingBlockHeight - margins.bottom - bounds.height);
-                    stickyY = std::clamp(stickyY, minimumY, maximumY);
-                }
-
-                // adjust computed box + atom offsets
-                float deltaX = stickyX - bounds.x;
-                float deltaY = stickyY - bounds.y;
-                for (auto& fragment : layout.boxFragments) {
-                    fragment.computedBox.x += deltaX;
-                    fragment.computedBox.y += deltaY;
-                    fragment.computedPaddingBox.x += deltaX;
-                    fragment.computedPaddingBox.y += deltaY;
-                    fragment.computedInnerBox.x += deltaX;
-                    fragment.computedInnerBox.y += deltaY;
-                }
-                for (auto& offset : layout.atomOffsets) {
-                    offset.x += deltaX;
-                    offset.y += deltaY;
-                }
-            }
 
             // figure out CSS transform properties
             // firstly; we determine the transform origin
@@ -1300,9 +1381,18 @@ namespace tree {
                 childConstraints.fixedContainingBlock = childConstraints.absoluteContainingBlock;
             }
 
+            const bool childAncestorMoved = ancestorMoved
+                || !hadPrevFinalized
+                || !layoutBoxEqual(prevBorderBox, box.computedBox)
+                || !layoutBoxEqual(prevPaddingBox, box.computedPaddingBox)
+                || !layoutBoxEqual(prevInnerBox, box.computedInnerBox)
+                || !matrixEqual(prevTransform, node->transform)
+                || prevOpacity != node->effectiveOpacity
+                || prevClipCount != layout.clipUniforms.size();
+
             // recurse
             for (auto& child : node->children) {
-                postLayoutPhase(child.get(), frameInfo, childConstraints);
+                postLayoutPhase(child.get(), frameInfo, childConstraints, childAncestorMoved);
             }
 
 
@@ -1411,6 +1501,9 @@ namespace tree {
                 childConstraints.clipUniforms = layout.clipUniforms;
                 childConstraints.transform = node->transform;
                 childConstraints.opacity = node->effectiveOpacity;
+                if (position == Position::Relative) {
+                    childConstraints.containingBlock.origin = resolvedDelta;
+                }
 
                 if (position != Position::Static || node->shared.transform) {
                     const auto bounds = layout::boundingBox(layout.boxFragments).computedPaddingBox;
@@ -1422,8 +1515,17 @@ namespace tree {
                     };
                 }
 
+                const auto newBounds = layout::boundingBox(layout.boxFragments);
+                const bool childAncestorMoved = ancestorMoved
+                    || !hadPrevFinalized
+                    || !layoutBoxEqual(prevBorderBox, newBounds.computedBox)
+                    || !layoutBoxEqual(prevPaddingBox, newBounds.computedPaddingBox)
+                    || !matrixEqual(prevTransform, node->transform)
+                    || prevOpacity != node->effectiveOpacity
+                    || prevClipCount != layout.clipUniforms.size();
+
                 for (auto& child : node->children) {
-                    postLayoutPhase(child.get(), frameInfo, childConstraints);
+                    postLayoutPhase(child.get(), frameInfo, childConstraints, childAncestorMoved);
                 }
             }
         }, result.layout);
@@ -1432,7 +1534,7 @@ namespace tree {
         node->dirtySelf |= DirtyBits::Finalize;
     }
     
-    void RenderTree::finalizePhase(TreeNode* node, Constraints& constraints) {
+    void RenderTree::finalizePhase(TreeNode* node, PostLayoutConstraints& constraints) {
         if (node->getDisplay() == Display::None) {
             return;
         }
@@ -1442,6 +1544,7 @@ namespace tree {
         constraints.inheritedProperties.lineHeight = node->inheritedProperties.lineHeight;
         constraints.inheritedProperties.whiteSpace = node->inheritedProperties.whiteSpace;
         constraints.inheritedProperties.wordBreak = node->inheritedProperties.wordBreak;
+        constraints.inheritedProperties.textAlign = node->inheritedProperties.textAlign;
 
         node->effectiveColor = animationManager.color(
             node->animations[animation::Animatable::Color],
@@ -1461,7 +1564,7 @@ namespace tree {
             node->finalized = finalized;
         }
 
-        Constraints childConstraints = constraints;
+        PostLayoutConstraints childConstraints = constraints;
         childConstraints.inheritedProperties.color = node->effectiveColor;
 
         for (auto& child : node->children) {

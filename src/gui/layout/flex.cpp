@@ -82,7 +82,6 @@ namespace layout {
     auto FlexResolver::prepareChildConstraints() -> Constraints {
         auto newChildConstraints = childConstraints;
         newChildConstraints.inheritedProperties = parentConstraints.inheritedProperties;
-        newChildConstraints.parentDisplay = Display::Flex;
 
         return newChildConstraints;
     }
@@ -367,12 +366,12 @@ namespace layout {
             childPosition.x += margins.left;
             childPosition.y += margins.top;
 
-            preparedChildConstraints.origin = childPosition;
-            preparedChildConstraints.cursor = childPosition;
             SizePair childAvailableSize = availableSize;
 
             flex.axis.mainSize(childAvailableSize) = placement.mainSize;
             flex.axis.crossSize(childAvailableSize) = placement.lineCrossSize;
+            preparedChildConstraints.availableWidth = childAvailableSize.width;
+            preparedChildConstraints.availableHeight = childAvailableSize.height;
             SizeRequest childRequest {
                 .position = childNode->shared.position,
                 .specified = {
@@ -416,6 +415,7 @@ namespace layout {
 
             if (mutate) {
                 tree.layoutRecursive(childNode, frameInfo, std::move(preparedChildConstraints), mutate, std::move(childRequest));
+                tree::setNodeLocalOffset(childNode, childPosition);
             }
         }
 
@@ -506,12 +506,16 @@ namespace layout {
                 auto resolved = flexContext.resolveSizes(containerMain, resolvedGap);
                 auto placements = flexContext.computePlacements(resolved, containerMain, availableCross, resolvedGap, direction);
 
+                simd_float2 oofPosition{};
                 for (auto& placement : placements) {
-                    preparedChildConstraints.origin = flex.axis.toPhysical(placement.mainOffset, placement.crossOffset);
-                    preparedChildConstraints.cursor = preparedChildConstraints.origin;
+                    oofPosition = flex.axis.toPhysical(placement.mainOffset, placement.crossOffset);
                 }
+                const auto& margins = childNode->preLayout->resolvedMargins;
+                oofPosition.x += margins.left;
+                oofPosition.y += margins.top;
 
                 tree.layoutRecursive(childNode, frameInfo, std::move(preparedChildConstraints), mutate, std::move(childRequest));
+                tree::setNodeLocalOffset(childNode, oofPosition);
             }
         }
 
@@ -573,13 +577,7 @@ namespace layout {
                 .maximum = std::get<float>(heightSizes.maximum)
             };
 
-            IntrinsicSizes contribution = resolveContributionHeight(content, sizeResult);
-
-            if (!state.outOfFlow && !std::holds_alternative<float>(sizeResult.borderBoxSize.height)) {
-                state.siblingCursor.y += contribution.maximum;
-            }
-
-            return contribution;
+            return resolveContributionHeight(content, sizeResult);
         }
 
         return std::nullopt;

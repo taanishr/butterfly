@@ -21,14 +21,19 @@
 #include <numeric> 
 
 namespace elements {
+    using layout::AtomizeConstraints;
     using layout::Atomized;
     using layout::Constraints;
     using layout::ElementLayout;
     using layout::Finalized;
+    using layout::FlowCursor;
+    using layout::InlineFormattingInput;
     using layout::LayoutState;
     using layout::LayoutResult;
+    using layout::PostLayoutConstraints;
     using gui::HitTestContext;
     using gui::UIContext;
+    using style::Display;
     using style::SharedDescriptor;
 
     constexpr bool isTextWhitespace(char32_t codepoint) noexcept {
@@ -58,7 +63,13 @@ namespace elements {
     concept ProcessorType = requires(
         P& proc,
         Fragment<S>& fragment,
+        AtomizeConstraints& atomizeConstraints,
         Constraints& constraints,
+        const FlowCursor* flow,
+        const InlineFormattingInput* inlineFormatting,
+        Display computedDisplay,
+        const ResolvedMargins& resolvedMargins,
+        PostLayoutConstraints& postLayoutConstraints,
         SharedDescriptor& shared,
         D& desc,
         Atomized& atomized,
@@ -67,21 +78,21 @@ namespace elements {
         layout::BlockState blockState,
         MTL::RenderCommandEncoder* encoder
     ) {
-        { proc.atomize(fragment, constraints, shared, desc) } -> std::same_as<Atomized>;
-        { proc.layout(fragment, constraints, shared, desc, atomized, sizeResult) } -> std::same_as<ElementLayout>;
+        { proc.atomize(fragment, atomizeConstraints, shared, desc) } -> std::same_as<Atomized>;
+        { proc.layout(fragment, constraints, flow, inlineFormatting, computedDisplay, resolvedMargins, shared, desc, atomized, sizeResult) } -> std::same_as<ElementLayout>;
 
-        { proc.postLayout(fragment, constraints, shared, desc, atomized, blockState) } -> std::same_as<Atomized>;
+        { proc.postLayout(fragment, postLayoutConstraints, shared, desc, atomized, blockState) } -> std::same_as<Atomized>;
 
-        { proc.finalize(fragment, constraints, shared, desc, atomized, blockState, sizeResult) } -> std::same_as<Finalized<U>>;
+        { proc.finalize(fragment, postLayoutConstraints, shared, desc, atomized, blockState, sizeResult) } -> std::same_as<Finalized<U>>;
         { proc.setupHitTestFunction() } -> std::same_as<std::function<bool(HitTestContext<U>&, simd_float2)>>;
         proc.encode(encoder, fragment, finalized);
     };
 
     struct ElementBase {
-        virtual Atomized atomize(Constraints& constraints, SharedDescriptor& shared) = 0;
-        virtual ElementLayout layout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) = 0;
-        virtual Atomized postLayout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) = 0;
-        virtual std::any finalize(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout) = 0;
+        virtual Atomized atomize(AtomizeConstraints& constraints, SharedDescriptor& shared) = 0;
+        virtual ElementLayout layout(Constraints& constraints, const FlowCursor* flow, const InlineFormattingInput* inlineFormatting, Display computedDisplay, const ResolvedMargins& resolvedMargins, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) = 0;
+        virtual Atomized postLayout(PostLayoutConstraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) = 0;
+        virtual std::any finalize(PostLayoutConstraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout) = 0;
         virtual std::any request(RequestTarget target, std::any& payload) = 0;
         virtual void encode(MTL::RenderCommandEncoder* encoder, std::any& finalized) = 0;
         virtual std::string_view elementTypeName() const = 0;
@@ -110,21 +121,21 @@ namespace elements {
             hitTestFunction = processor.setupHitTestFunction();
         }
 
-        Atomized atomize(Constraints& constraints, SharedDescriptor& shared) override {
+        Atomized atomize(AtomizeConstraints& constraints, SharedDescriptor& shared) override {
             return processor.atomize(element.getFragment(), constraints, shared, element.getDescriptor());
         }
 
-        ElementLayout layout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) override {
-            return processor.layout(element.getFragment(), constraints, shared, element.getDescriptor(), atomized, sizeResult);
+        ElementLayout layout(Constraints& constraints, const FlowCursor* flow, const InlineFormattingInput* inlineFormatting, Display computedDisplay, const ResolvedMargins& resolvedMargins, SharedDescriptor& shared, Atomized& atomized, const SizeResult& sizeResult) override {
+            return processor.layout(element.getFragment(), constraints, flow, inlineFormatting, computedDisplay, resolvedMargins, shared, element.getDescriptor(), atomized, sizeResult);
         }
 
-        Atomized postLayout(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) override {
+        Atomized postLayout(PostLayoutConstraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutState& layout) override {
             return std::visit([&](auto& state) {
                 return processor.postLayout(element.getFragment(), constraints, shared, element.getDescriptor(), atomized, state);
             }, layout);
         }
 
-        std::any finalize(Constraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout) override {
+        std::any finalize(PostLayoutConstraints& constraints, SharedDescriptor& shared, Atomized& atomized, LayoutResult& layout) override {
             auto finalized = std::visit([&](auto& state) {
                 return processor.finalize(element.getFragment(), constraints, shared, element.getDescriptor(), atomized, state, layout.sizeResult);
             }, layout.layout);

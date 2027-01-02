@@ -85,6 +85,8 @@ namespace style {
             return resolved.value_or(defaultVal);
         }
 
+        bool operator==(const Size&) const = default;
+
         private:
             constexpr Size(float v, Unit u) : value(v), unit(u) {}
     };

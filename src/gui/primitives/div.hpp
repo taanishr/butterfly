@@ -23,13 +23,17 @@
 #include "gui/rendering/sdf_helpers.hpp"
 
 namespace elements {
+    using layout::AtomizeConstraints;
     using layout::Atomized;
     using layout::Constraints;
     using layout::ElementLayout;
     using layout::Finalized;
+    using layout::FlowCursor;
+    using layout::InlineFormattingInput;
     using layout::LayoutEngine;
     using layout::LayoutInput;
     using layout::LayoutStateType;
+    using layout::PostLayoutConstraints;
     using layout::toLayoutInput;
     using gui::HitTestContext;
     using gui::UIContext;
@@ -226,7 +230,7 @@ namespace elements {
         // and also, we know 100% width so divs can be easily resolved. this makes sense
         
         // after we resolved the measurements, we can actually atomize... question is, do I need a new struct in between?
-        Atomized atomize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, DivDescriptor& desc) {
+        Atomized atomize(Fragment<S>& fragment, AtomizeConstraints& constraints, SharedDescriptor& shared, DivDescriptor& desc) {
             std::vector<Atom> atoms {};
             
             // prepare buffer
@@ -255,16 +259,16 @@ namespace elements {
             };
         }
 
-        ElementLayout layout(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, const SizeResult& sizeResult) {
-            auto li = toLayoutInput(shared, constraints.computedDisplay);
-            auto lr = ctx.layoutEngine.resolve(constraints, li, atomized, sizeResult);
+        ElementLayout layout(Fragment<S>& fragment, Constraints& constraints, const FlowCursor* flow, const InlineFormattingInput* inlineFormatting, style::Display computedDisplay, const ResolvedMargins& resolvedMargins, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, const SizeResult& sizeResult) {
+            auto li = toLayoutInput(shared, computedDisplay);
+            auto lr = ctx.layoutEngine.resolve(constraints, flow, inlineFormatting, li, resolvedMargins, atomized, sizeResult);
             return lr;
         }
         
         // OHHH!  Do I need to alter my later passes to have a computed size? Computed width? Ok, makes sense.
 
         template <LayoutStateType L>
-        Atomized postLayout(Fragment<S>& fragment, Constraints&, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, L& layout) {
+        Atomized postLayout(Fragment<S>& fragment, PostLayoutConstraints&, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, L& layout) {
             std::vector<Atom> atoms {};
             std::vector<simd_float2> atomOffsets {};
 
@@ -301,7 +305,7 @@ namespace elements {
         }
 
         template <LayoutStateType L>
-        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, L& layout, const SizeResult& sizeResult)
+        Finalized<U> finalize(Fragment<S>& fragment, PostLayoutConstraints& constraints, SharedDescriptor& shared, DivDescriptor& desc, Atomized& atomized, L& layout, const SizeResult& sizeResult)
         {
             const auto& border = sizeResult.border;
             simd_float4 borderWidths {std::get<float>(border.top), std::get<float>(border.right), std::get<float>(border.bottom), std::get<float>(border.left)};

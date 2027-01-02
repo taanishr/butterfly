@@ -898,7 +898,7 @@ namespace tree {
         size_t pendingStart = 0;
         float pendingWidth = 0.0f;
         bool lastFragmentHasBreakOpportunity = false;
-        layout::EdgeIntent edgeIntent = constraints.edgeIntent;
+        layout::EdgeIntent edgeIntent{};
         SizeState availableWidth = calculateSize(sizing.availableWidth, std::monostate{});
         const bool isLtr = constraints.inheritedProperties.direction == layout::Direction::ltr;
 

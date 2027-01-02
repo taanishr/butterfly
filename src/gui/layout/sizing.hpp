@@ -17,6 +17,8 @@ using SizeState = std::variant<std::monostate, style::Size, float, style::SizeEr
 struct SizePair {
     SizeState width;
     SizeState height;
+
+    bool operator==(const SizePair&) const = default;
 };
 
 namespace layout {
@@ -141,6 +143,8 @@ struct SizeRequest {
 
     bool resolvingIntrinsicWidth{false};
     bool resolvingIntrinsicHeight{false};
+
+    bool operator==(const SizeRequest&) const = default;
 };  
 
 struct IntrinsicResult {
