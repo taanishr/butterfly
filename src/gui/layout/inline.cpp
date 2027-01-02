@@ -20,27 +20,20 @@
 namespace layout {
     ElementLayout LayoutEngine::layoutInlineNormalFlow(
         Constraints& constraints,
-        simd_float2 currentCursor,
+        const FlowCursor& flow,
+        const InlineFormattingInput& inlineFormatting,
         LayoutInput& layoutInput,
+        const ResolvedMargins& margins,
         Atomized& atomized,
         const SizeResult& sizeResult
     ) {
         InlineState lr;
         lr.outOfFlow = false;
-
-        ResolvedMargins margins = constraints.resolvedMargins;
+        lr.inlineFormatting = inlineFormatting;
 
         std::vector<simd_float2> atomOffsets(atomized.atoms.size());
 
-        PositionResolutionContext pctx {
-            .currentCursor = currentCursor,
-            .constraints = constraints,
-            .layoutInput = layoutInput,
-            .sizeResult = sizeResult,
-            .margins = margins
-        };
-
-        simd_float2 newCursor = resolvePosition(pctx);
+        simd_float2 newCursor = flow.cursor;
         simd_float2 siblingCursor = newCursor;
 
         float totalHeight = 0;
@@ -48,20 +41,20 @@ namespace layout {
         float currentTotalWidth = 0;
 
         bool isLtr = constraints.inheritedProperties.direction == Direction::ltr;
-        bool placedByParent = constraints.parentDisplay == Display::Flex || constraints.parentDisplay == Display::Grid;
         size_t prevLineBoxIndex = -1;
-        auto lineFragments = constraints.inlineFormatting.lineFragments();
-        auto lineBoxes = constraints.inlineFormatting.lineBoxes();
+        auto lineFragments = inlineFormatting.lineFragments();
+        auto lineBoxes = inlineFormatting.lineBoxes();
 
-        if (constraints.edgeIntent.edgeDisplayMode == Display::Inline && !lineFragments.empty() && constraints.inlineFormatting.fragments.start > 0) {
-            const auto& previousFragment = constraints.inlineFormatting.context->fragments[constraints.inlineFormatting.fragments.start - 1];
+        if (flow.edgeIntent.edgeDisplayMode == Display::Inline && !lineFragments.empty() && inlineFormatting.fragments.start > 0) {
+            const auto& previousFragment = inlineFormatting.context->fragments[inlineFormatting.fragments.start - 1];
             prevLineBoxIndex = previousFragment.lineBoxIndex;
         }
 
-        lr.prevInlineHeight = constraints.prevInlineHeight;
+        lr.prevInlineHeight = flow.prevInlineHeight;
 
         Constraints childConstraints = constraints;
-        childConstraints.edgeIntent = {
+        lr.childFlow = flow;
+        lr.childFlow.edgeIntent = {
             .edgeDisplayMode = Display::Inline,
             .collapsable = false,
         };
@@ -116,16 +109,16 @@ namespace layout {
                     lineOffset = !definiteAvailableWidth ? 0.0f : availableWidth - lineBox.width;
                     break;
             }
-            float startingX = constraints.origin.x + lineOffset + offset;
+            float startingX = flow.origin.x + lineOffset + offset;
 
             newCursor.x = startingX;
             siblingCursor.x = isLtr ? startingX + fragment.width + fragment.trailingMargin : startingX - fragment.trailingMargin;
 
-            if (fragmentIdx == 0 && !placedByParent && constraints.edgeIntent.edgeDisplayMode != Display::Inline) {
-                if (constraints.edgeIntent.collapsable) {
-                    newCursor.y += std::max(margins.top, constraints.edgeIntent.intent);
+            if (fragmentIdx == 0 && flow.edgeIntent.edgeDisplayMode != Display::Inline) {
+                if (flow.edgeIntent.collapsable) {
+                    newCursor.y += std::max(margins.top, flow.edgeIntent.intent);
                 } else {
-                    newCursor.y += margins.top + constraints.edgeIntent.intent;
+                    newCursor.y += margins.top + flow.edgeIntent.intent;
                 }
             }
 
@@ -154,7 +147,7 @@ namespace layout {
                 lr.boxFragments.push_back(boxFragment);
             }
 
-            if (fragment.elementIndex == constraints.inlineFormatting.owner) {
+            if (fragment.elementIndex == inlineFormatting.owner) {
                 switch (fragment.kind) {
                     case InlineFlowKind::Atomic: {
                         auto& boxFragment = lr.boxFragments.back();
@@ -190,8 +183,8 @@ namespace layout {
                                 lr.boxFragments.back().brokenRight = false;
                             }
                         }
-                        childConstraints.cursor = {siblingCursor.x, newCursor.y};
-                        childConstraints.prevInlineHeight = lineBox.height;
+                        lr.childFlow.cursor = {siblingCursor.x, newCursor.y};
+                        lr.childFlow.prevInlineHeight = lineBox.height;
                         break;
                     }
                     case InlineFlowKind::Close: {
@@ -216,7 +209,7 @@ namespace layout {
             lineBoxFragment.width = lineBoxFragmentEnd - lineBoxFragment.x;
 
             // figure out how to clean up this split
-            if (fragment.elementIndex == constraints.inlineFormatting.owner) {
+            if (fragment.elementIndex == inlineFormatting.owner) {
                 size_t atomIndex = fragment.atomStart;
                 for (size_t i = 0; i < fragment.atomCount && atomIndex < atomized.atoms.size(); ++i, ++atomIndex) {
                     auto& atom = atomized.atoms[atomIndex];
@@ -284,7 +277,7 @@ namespace layout {
         }
 
         float minWidth = totalWidth;
-        auto minLineFragments = constraints.inlineFormatting.minLineFragments();
+        auto minLineFragments = inlineFormatting.minLineFragments();
         if (!minLineFragments.empty()) {
             minWidth = 0.0f;
             float currentWidth = 0.0f;
@@ -303,7 +296,7 @@ namespace layout {
         }
 
         float maxWidth = totalWidth;
-        auto maxLineFragments = constraints.inlineFormatting.maxLineFragments();
+        auto maxLineFragments = inlineFormatting.maxLineFragments();
         if (!maxLineFragments.empty()) {
             maxWidth = 0.0f;
             float currentWidth = 0.0f;
@@ -340,40 +333,35 @@ namespace layout {
         };
     }
 
-    ElementLayout LayoutEngine::layoutInlineOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult) {
+    ElementLayout LayoutEngine::layoutInlineOutOfFlow(Constraints& constraints, const InlineFormattingInput* inlineFormatting, LayoutInput& layoutInput, const ResolvedMargins& margins, Atomized& atomized, const SizeResult& sizeResult) {
         InlineState lr;
         lr.outOfFlow = true;
-
-        ResolvedMargins margins = constraints.resolvedMargins;
+        if (inlineFormatting) {
+            lr.inlineFormatting = *inlineFormatting;
+        }
 
         std::vector<simd_float2> atomOffsets(atomized.atoms.size());
 
-        PositionResolutionContext pctx {
-            .currentCursor = currentCursor,
-            .constraints = constraints,
-            .layoutInput = layoutInput,
-            .sizeResult = sizeResult,
-            .margins = margins
-        };
-
-        simd_float2 newCursor = resolvePosition(pctx);
-        float originX = newCursor.x;
+        simd_float2 newCursor {0.0f, 0.0f};
+        float originX = 0.0f;
 
         float lineHeight = 0;
         float totalHeight = 0;
         float totalWidth = 0;
         float currentTotalWidth = 0;
-        float minX = newCursor.x;
-        float maxX = newCursor.x;
-        float minContentX = newCursor.x;
-        float maxContentX = newCursor.x;
-        float minY = newCursor.y;
+        float minX = 0.0f;
+        float maxX = 0.0f;
+        float minContentX = 0.0f;
+        float maxContentX = 0.0f;
+        float minY = 0.0f;
 
         bool isLtr = constraints.inheritedProperties.direction == Direction::ltr;
         size_t prevLineBoxIndex = -1;
 
-        auto lineFragments = constraints.inlineFormatting.lineFragments();
-        auto lineBoxes = constraints.inlineFormatting.lineBoxes();
+        static const InlineFormattingInput emptyInline{};
+        const auto& fmt = inlineFormatting ? *inlineFormatting : emptyInline;
+        auto lineFragments = fmt.lineFragments();
+        auto lineBoxes = fmt.lineBoxes();
         for (auto it = lineFragments.begin(); it != lineFragments.end(); ++it) {
             const LineFragment& fragment = *it;
 
@@ -479,8 +467,6 @@ namespace layout {
 
         lr.atomOffsets = atomOffsets;
 
-        lr.siblingCursor = currentCursor;
-
         return ElementLayout {
             .layout = std::move(lr),
             .childConstraints = {}
@@ -490,11 +476,13 @@ namespace layout {
     std::optional<IntrinsicSizes> inlinePass(
         tree::RenderTree& tree, tree::TreeNode* node, const FrameInfo& frameInfo, InlineState& state,
         Constraints childConstraints, const SizeRequest& sizeRequest,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache
+        bool mutate
     ) {
         std::optional<IntrinsicSizes> intrinsicResult;
 
-        auto inlineFormatting = childConstraints.inlineFormatting.context;
+        auto inlineFormatting = state.inlineFormatting.context;
+        FlowCursor flow = state.childFlow;
+        const bool isLtr = childConstraints.inheritedProperties.direction == Direction::ltr;
 
         for (uint64_t i = 0; i < node->children.size(); ++i) {
             auto child = node->children[i].get();
@@ -503,33 +491,102 @@ namespace layout {
                 continue;
             }
 
-            childConstraints.inlineFormatting = {};
+            InlineFormattingInput childInlineFormatting{};
+            const FlowCursor* childFlowPtr = nullptr;
+            const InlineFormattingInput* childInlinePtr = nullptr;
 
-            if (inlineFormatting->nodeFragments.contains(child->id)) {
-                childConstraints.inlineFormatting = {
-                    .context = inlineFormatting,
-                    .owner = child->id, // eh, it could be better i think
-                    .fragments = inlineFormatting->nodeFragments.at(child->id),
-                    .minFragments = inlineFormatting->minNodeFragments.empty()
-                        ? InlineFragmentRange{}
-                        : inlineFormatting->minNodeFragments.at(child->id),
-                    .maxFragments = inlineFormatting->maxNodeFragments.empty()
-                        ? InlineFragmentRange{}
-                        : inlineFormatting->maxNodeFragments.at(child->id),
-                };
+            if (child->getDisplay() == Display::Inline) {
+                childFlowPtr = &flow;
+                if (inlineFormatting && inlineFormatting->nodeFragments.contains(child->id)) {
+                    childInlineFormatting = {
+                        .context = inlineFormatting,
+                        .owner = child->id,
+                        .fragments = inlineFormatting->nodeFragments.at(child->id),
+                        .minFragments = inlineFormatting->minNodeFragments.empty()
+                            ? InlineFragmentRange{}
+                            : inlineFormatting->minNodeFragments.at(child->id),
+                        .maxFragments = inlineFormatting->maxNodeFragments.empty()
+                            ? InlineFragmentRange{}
+                            : inlineFormatting->maxNodeFragments.at(child->id),
+                    };
+                }
+                childInlinePtr = &childInlineFormatting;
             }
 
-            auto childOutput = tree.layoutRecursive(child, frameInfo, childConstraints, mutate, std::nullopt, sizeRequest.intrinsicWidthRequest, sizeRequest.intrinsicHeightRequest);
+            auto childOutput = tree.layoutRecursive(
+                child,
+                frameInfo,
+                childConstraints,
+                mutate,
+                std::nullopt,
+                sizeRequest.intrinsicWidthRequest,
+                sizeRequest.intrinsicHeightRequest,
+                childFlowPtr,
+                childInlinePtr
+            );
 
-            std::visit([&](const auto& childLayout) {
-                if (!childLayout.outOfFlow) {
-                    childConstraints.cursor = childLayout.siblingCursor;
-                    childConstraints.edgeIntent = childLayout.edgeIntent;
-                    childConstraints.prevInlineHeight = childLayout.prevInlineHeight;
+            const auto& margins = child->preLayout->resolvedMargins;
+            const auto childInput = toLayoutInput(child->shared, child->getDisplay());
 
-                    state.siblingCursor = childLayout.siblingCursor;
-                    state.edgeIntent = childLayout.edgeIntent;
-                    state.prevInlineHeight = childLayout.prevInlineHeight;
+            std::visit(Overloaded{
+                [&](const BlockState& childLayout) {
+                    const simd_float2 childPos = resolvePosition(PositionResolutionContext {
+                        .flow = flow,
+                        .constraints = childConstraints,
+                        .layoutInput = childInput,
+                        .sizeResult = childOutput.sizeResult,
+                        .margins = margins,
+                    });
+
+                    if (mutate) {
+                        tree::setNodeLocalOffset(child, childPos);
+                    }
+
+                    if (!childLayout.outOfFlow) {
+                        float childHeight = 0.0f;
+                        if (const auto* h = std::get_if<float>(&childOutput.sizeResult.borderBoxSize.height)) {
+                            childHeight = *h;
+                        } else if (sizeRequest.resolvingIntrinsicHeight && childOutput.intrinsicSizes) {
+                            childHeight = childOutput.intrinsicSizes->maximum;
+                        }
+
+                        flow.cursor.y = childPos.y + childHeight;
+                        flow.cursor.x = flow.origin.x;
+                        if (!isLtr) {
+                            if (const auto* availW = std::get_if<float>(&childConstraints.availableWidth)) {
+                                flow.cursor.x += *availW;
+                            }
+                        }
+                        flow.edgeIntent = childLayout.edgeIntent;
+                        flow.prevInlineHeight = childLayout.prevInlineHeight;
+
+                        state.siblingCursor = flow.cursor;
+                        state.edgeIntent = flow.edgeIntent;
+                        state.prevInlineHeight = flow.prevInlineHeight;
+                    }
+                },
+                [&](const InlineState& childLayout) {
+                    if (childLayout.outOfFlow) {
+                        const simd_float2 childPos = resolvePosition(PositionResolutionContext {
+                            .flow = flow,
+                            .constraints = childConstraints,
+                            .layoutInput = childInput,
+                            .sizeResult = childOutput.sizeResult,
+                            .margins = margins,
+                        });
+                        if (mutate) {
+                            tree::setNodeLocalOffset(child, childPos);
+                        }
+                        return;
+                    }
+
+                    flow.cursor = childLayout.siblingCursor;
+                    flow.edgeIntent = childLayout.edgeIntent;
+                    flow.prevInlineHeight = childLayout.prevInlineHeight;
+
+                    state.siblingCursor = flow.cursor;
+                    state.edgeIntent = flow.edgeIntent;
+                    state.prevInlineHeight = flow.prevInlineHeight;
                 }
             }, childOutput.layout);
         }

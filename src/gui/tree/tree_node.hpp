@@ -257,12 +257,21 @@ namespace tree {
         layout::Direction baseDirection
     );
 
-    void precomputeMargins(RenderTree& tree, TreeNode* node, Constraints& constraints, std::unordered_map<ChainID, CollapsedChain>& collapsedChainMap);
+    inline void setNodeLocalOffset(TreeNode* node, simd_float2 offset) {
+        if (!node || !node->layout.has_value()) return;
+        std::visit([&](auto& state) {
+            if (state.localOffset.x != offset.x || state.localOffset.y != offset.y) {
+                state.localOffset = offset;
+                node->dirtySelf |= DirtyBits::PostLayout;
+            }
+        }, node->layout->layout);
+    }
+
+    void precomputeMargins(RenderTree& tree, TreeNode* node, const FrameInfo& frameInfo, Constraints& constraints, std::unordered_map<ChainID, CollapsedChain>& collapsedChainMap);
     
     // full blown inline context
     std::shared_ptr<layout::InlineFormattingContext> buildInlineBoxes(
         RenderTree& tree, TreeNode* node, const FrameInfo& frameInfo,
-        const Constraints& constraints, const SizeRequest& request, const InlineSizingInput& sizing,
-        std::optional<std::unordered_map<size_t, SizeResult>&> sizeCache);
+        const Constraints& constraints, const SizeRequest& request, const InlineSizingInput& sizing);
 
 }

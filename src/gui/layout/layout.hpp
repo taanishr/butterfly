@@ -175,7 +175,7 @@ namespace layout {
         bool collapsable {};
     };
 
-    enum class Direction {
+    enum class Direction : uint8_t {
         ltr,
         rtl
     };
@@ -186,14 +186,25 @@ namespace layout {
     };
 
     struct InheritedProperties {
+        simd_float4 color{1, 1, 1, 1};
+        Size fontSize{Size::pt(24.0f)};
+        uint32_t font{0};
+        float lineHeight{1.0f};
         Direction direction{Direction::ltr};
         TextAlign textAlign{TextAlign::Start};
-        simd_float4 color{1, 1, 1, 1};
-        uint32_t font{0};
-        Size fontSize{Size::pt(24.0f)};
-        float lineHeight{1.0f};
         WhiteSpace whiteSpace{WhiteSpace::Normal};
         WordBreak wordBreak{WordBreak::Normal};
+
+        bool operator==(const InheritedProperties& other) const {
+            return direction == other.direction
+                && textAlign == other.textAlign
+                && simd_equal(color, other.color)
+                && font == other.font
+                && fontSize == other.fontSize
+                && lineHeight == other.lineHeight
+                && whiteSpace == other.whiteSpace
+                && wordBreak == other.wordBreak;
+        }
     };
 
     struct ContainingBlock {
@@ -211,54 +222,55 @@ namespace layout {
         clipping via things between the node and its containing block
         */
         size_t clipCount{0};
-        simd_float2 flowOffset{};
+
+        bool operator==(const ContainingBlock& other) const {
+            return simd_equal(origin, other.origin)
+                && width == other.width
+                && height == other.height
+                && clipCount == other.clipCount;
+        }
+    };
+
+    struct FlowCursor {
+        simd_float2 origin{};
+        simd_float2 cursor{};
+        EdgeIntent edgeIntent{};
+        float prevInlineHeight{};
+    };
+
+    struct AtomizeConstraints {
+        InheritedProperties inheritedProperties{};
+        std::optional<bidi::TextBidiInput> textBidiInput;
+    };
+
+    struct PostLayoutConstraints {
+        InheritedProperties inheritedProperties{};
+        ContainingBlock containingBlock{};
+        ContainingBlock absoluteContainingBlock{};
+        ContainingBlock fixedContainingBlock{};
+        ContainingBlock scrollport{};
+        std::vector<ClipUniform> clipUniforms{};
+        std::optional<TextOverflow&> textOverflow;
+        simd_float3x3 transform{matrix_identity_float3x3};
+        float opacity{1.0f};
+        simd_float4 backgroundColor{0, 0, 0, 0};
     };
 
     struct Constraints {
-        simd_float2 origin{};
-        simd_float2 cursor{};
         SizeState availableWidth{std::monostate{}};
         SizeState availableHeight{std::monostate{}};
 
         InheritedProperties inheritedProperties{};
 
         /*
-            containing block vs absolute containing block vs available size
-
             available size: can be determined and adjusted as pleases (i.e. by a second class layout resolver); starts as viewport
-            containing block: always the nearest block ancesstor (mostly equivalent to available size); starts as viewport
-            absolute containing block: the nearest relative/fixed/ancestor changes this; starts as viewport
-
-            used primarily in post layout for positioning adjustments
-
-            the coordinate space is local during layout and later becomes global during post layout
+            absolute containing block: the nearest relative/fixed/transformed ancestor changes this; starts as viewport
+            fixed containing block: viewport, or nearest transformed ancestor
         */
-        FrameInfo frameInfo{}; // viewport size (for fixed)
-        ContainingBlock containingBlock{}; // for normal flow: parent content box
-        ContainingBlock absoluteContainingBlock{}; // for absolute: nearest positioned ancestor (or nearest transformed)
-        ContainingBlock fixedContainingBlock{}; // for fixed: viewport, or nearest transformed ancestor
-        ContainingBlock scrollport{}; // nearest scroll container's padding box
+        ContainingBlock absoluteContainingBlock{};
+        ContainingBlock fixedContainingBlock{};
 
-        EdgeIntent edgeIntent{};
-
-        InlineFormattingInput inlineFormatting {};
-        std::optional<bidi::TextBidiInput> textBidiInput;
-
-        ReplacedAttributes replacedAttributes {};
-
-        ResolvedMargins resolvedMargins {};
-
-        std::optional<Display> computedDisplay;
-        std::optional<Display> parentDisplay;
-
-        float prevInlineHeight{};
-        std::vector<ClipUniform> clipUniforms {};
-
-        std::optional<TextOverflow&> textOverflow;
-
-        simd_float3x3 transform {matrix_identity_float3x3};
-        float opacity{1.0f};
-        simd_float4 backgroundColor{0, 0, 0, 0};
+        bool operator==(const Constraints&) const = default;
     };
 
     struct LayoutInput {
@@ -293,7 +305,7 @@ namespace layout {
     }
 
     struct PositionResolutionContext {
-        simd_float2 currentCursor;
+        const FlowCursor& flow;
         const Constraints& constraints;
         const LayoutInput& layoutInput;
         const SizeResult& sizeResult;
@@ -320,6 +332,16 @@ namespace layout {
         float x{}, y{};
         float width{}, height{};
     };
+
+    struct PostLayoutPositionContext {
+        const PostLayoutConstraints& constraints;
+        const LayoutInput& layoutInput;
+        const LayoutBox& localBounds;
+        simd_float2 localOffset{};
+        const ResolvedMargins& margins;
+    };
+
+    simd_float2 resolvePosition(const PostLayoutPositionContext& ctx);
 
     // first class layout modes: every node is laid out as block or inline
     struct BoxFragment {
@@ -403,7 +425,7 @@ namespace layout {
 
         std::vector<BoxFragment> boxFragments;
 
-        simd_float2 siblingCursor;
+        simd_float2 localOffset{};
         bool outOfFlow; // don't change siblings
         EdgeIntent edgeIntent;
 
@@ -422,7 +444,9 @@ namespace layout {
 
         std::vector<BoxFragment> boxFragments;
 
-        simd_float2 siblingCursor;
+        simd_float2 localOffset{};
+        simd_float2 siblingCursor{};
+        FlowCursor childFlow{};
         bool outOfFlow; // don't change siblings
         EdgeIntent edgeIntent;
 
@@ -441,7 +465,7 @@ namespace layout {
         { state.inlineFormatting } -> std::same_as<InlineFormattingInput&>;
         { state.prevInlineHeight } -> std::same_as<float&>;
         { state.boxFragments } -> std::same_as<std::vector<BoxFragment>&>;
-        { state.siblingCursor } -> std::same_as<simd_float2&>;
+        { state.localOffset } -> std::same_as<simd_float2&>;
         { state.outOfFlow } -> std::same_as<bool&>;
         { state.edgeIntent } -> std::same_as<EdgeIntent&>;
         { state.clipUniforms } -> std::same_as<std::vector<ClipUniform>&>;
@@ -470,25 +494,25 @@ namespace layout {
         );
 
         // relative, block/inline
-        static ElementLayout layoutBlockNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
-        static ElementLayout layoutInlineNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
-        static ElementLayout resolveNormalFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout layoutBlockNormalFlow(Constraints& constraints, LayoutInput& layoutInput, const ResolvedMargins& margins, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout layoutInlineNormalFlow(Constraints& constraints, const FlowCursor& flow, const InlineFormattingInput& inlineFormatting, LayoutInput& layoutInput, const ResolvedMargins& margins, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout resolveNormalFlow(Constraints& constraints, const FlowCursor* flow, const InlineFormattingInput* inlineFormatting, LayoutInput& layoutInput, const ResolvedMargins& margins, Atomized& atomized, const SizeResult& sizeResult);
 
         // fixed and absolute, block/inline
-        static ElementLayout layoutBlockOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
-        static ElementLayout layoutInlineOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
-        static ElementLayout resolveOutOfFlow(Constraints& constraints, simd_float2 currentCursor, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout layoutBlockOutOfFlow(Constraints& constraints, LayoutInput& layoutInput, const ResolvedMargins& margins, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout layoutInlineOutOfFlow(Constraints& constraints, const InlineFormattingInput* inlineFormatting, LayoutInput& layoutInput, const ResolvedMargins& margins, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout resolveOutOfFlow(Constraints& constraints, const InlineFormattingInput* inlineFormatting, LayoutInput& layoutInput, const ResolvedMargins& margins, Atomized& atomized, const SizeResult& sizeResult);
 
-        static ElementLayout resolve(Constraints& constraints, LayoutInput& layoutInput, Atomized& atomized, const SizeResult& sizeResult);
+        static ElementLayout resolve(Constraints& constraints, const FlowCursor* flow, const InlineFormattingInput* inlineFormatting, LayoutInput& layoutInput, const ResolvedMargins& margins, Atomized& atomized, const SizeResult& sizeResult);
     };
 
     std::optional<IntrinsicSizes> blockPass(
         tree::RenderTree& tree, tree::TreeNode* node, const FrameInfo& frameInfo, BlockState& state,
         Constraints childConstraints, const SizeRequest& sizeRequest, const SizeResult& sizeResult,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache);
+        bool mutate);
 
     std::optional<IntrinsicSizes> inlinePass(
         tree::RenderTree& tree, tree::TreeNode* node, const FrameInfo& frameInfo, InlineState& state,
         Constraints childConstraints, const SizeRequest& sizeRequest,
-        bool mutate, std::unordered_map<size_t, SizeResult>& sizeCache);
+        bool mutate);
 }

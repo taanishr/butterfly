@@ -32,16 +32,16 @@ namespace tree {
     using style::WhiteSpace;
     using style::WordBreak;
 
-    void precomputeMargins(RenderTree& tree, TreeNode* node, Constraints& constraints, std::unordered_map<ChainID, CollapsedChain>& collapsedChainMap) {
-        constraints.replacedAttributes = {};
+    void precomputeMargins(RenderTree& tree, TreeNode* node, const FrameInfo& frameInfo, Constraints& constraints, std::unordered_map<ChainID, CollapsedChain>& collapsedChainMap) {
+        layout::ReplacedAttributes replacedAttributes{};
 
         if (node->preLayout->marginMetadata.topChainId.has_value()) {
             auto topChain = collapsedChainMap[node->preLayout->marginMetadata.topChainId.value()];
             if (topChain.depth > 1) {
                 if (node == topChain.root) {
-                    constraints.replacedAttributes.marginTop = topChain.intent;
+                    replacedAttributes.marginTop = topChain.intent;
                 } else {
-                    constraints.replacedAttributes.marginTop = Size{};
+                    replacedAttributes.marginTop = Size{};
                 }
             }
         }
@@ -50,9 +50,9 @@ namespace tree {
             auto bottomChain = collapsedChainMap[node->preLayout->marginMetadata.bottomChainId.value()];
             if (bottomChain.depth > 1) {
                 if (node == bottomChain.root) {
-                    constraints.replacedAttributes.marginBottom = bottomChain.intent;
+                    replacedAttributes.marginBottom = bottomChain.intent;
                 } else {
-                    constraints.replacedAttributes.marginBottom = Size{};
+                    replacedAttributes.marginBottom = Size{};
                 }
             }
         }
@@ -94,7 +94,7 @@ namespace tree {
                 .marginLeft = marginLeft,
             };
 
-            margins = LayoutEngine::resolveAutoMargins(li, constraints.replacedAttributes, constraints.availableWidth, contentWidth);
+            margins = LayoutEngine::resolveAutoMargins(li, replacedAttributes, constraints.availableWidth, contentWidth);
         } else {
             margins = {
                 .top = marginTop.resolveOr(Size::px(0.0f), 0.0f),
@@ -104,9 +104,27 @@ namespace tree {
             };
         }
 
+        const bool hadLayout = node->layout.has_value();
+        const ResolvedMargins prevMargins = node->preLayout->resolvedMargins;
         node->preLayout->resolvedMargins = margins;
 
+        if (hadLayout && prevMargins != margins) {
+            node->dirtySelf |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            node->dirtySubtree |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            for (auto* ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
+                ancestor->dirtySubtree |= DirtyBits::Layout | DirtyBits::PostLayout | DirtyBits::Finalize;
+            }
+            tree.invalidateLayoutCache(node);
+        }
+
         SizeRequest sizeRequest {
+            .available = {.width = constraints.availableWidth, .height = constraints.availableHeight},
+            .automaticWidth = (position == Position::Absolute || position == Position::Fixed) ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
+            .automaticHeight = AutomaticSizing::UseContent,
+            .automaticMinimumWidth = AutomaticMinimum::Zero,
+            .automaticMinimumHeight = AutomaticMinimum::Zero,
+            .intrinsicWidthRequest = IntrinsicRequest::None,
+            .intrinsicHeightRequest = IntrinsicRequest::None,
             .position = node->shared.position,
             .specified = {
                 .width = tree.animationManager.width(node->animations[animation::Animatable::Width], node->shared.width),
@@ -117,7 +135,6 @@ namespace tree {
                 .width = node->shared.maxWidth ? SizeState{*node->shared.maxWidth} : SizeState{std::monostate{}},
                 .height = node->shared.maxHeight ? SizeState{*node->shared.maxHeight} : SizeState{std::monostate{}},
             },
-            .available = {.width = constraints.availableWidth, .height = constraints.availableHeight},
             .top = node->shared.top,
             .right = node->shared.right,
             .bottom = node->shared.bottom,
@@ -132,23 +149,16 @@ namespace tree {
             .borderLeft = node->shared.border.leftWidth.value_or(node->shared.border.width),
             .margins = margins,
             .aspectRatio = node->shared.aspectRatio,
-            .automaticWidth = (position == Position::Absolute || position == Position::Fixed) ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
-            .automaticHeight = AutomaticSizing::UseContent,
-            .automaticMinimumWidth = AutomaticMinimum::Zero,
-            .automaticMinimumHeight = AutomaticMinimum::Zero,
-            .intrinsicWidthRequest = IntrinsicRequest::None,
-            .intrinsicHeightRequest = IntrinsicRequest::None,
         };
 
-        SizeResult sizeResult = evaluateSize(tree, node, constraints.frameInfo, constraints, sizeRequest);
+        SizeResult sizeResult = evaluateSize(tree, node, frameInfo, constraints, sizeRequest, false);
 
         Constraints childConstraints{};
         childConstraints.availableWidth = sizeResult.innerSize.width;
         childConstraints.availableHeight = sizeResult.innerSize.height;
-        childConstraints.frameInfo = constraints.frameInfo;
 
         for (auto& child : node->children) {
-            precomputeMargins(tree, child.get(), childConstraints, collapsedChainMap);
+            precomputeMargins(tree, child.get(), frameInfo, childConstraints, collapsedChainMap);
         }
     }
 

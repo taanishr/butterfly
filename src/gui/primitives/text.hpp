@@ -23,12 +23,16 @@
 #include <vector>
 
 namespace elements {
+    using layout::AtomizeConstraints;
     using layout::Atomized;
     using layout::Constraints;
     using layout::Direction;
     using layout::ElementLayout;
     using layout::Finalized;
+    using layout::FlowCursor;
+    using layout::InlineFormattingInput;
     using layout::LayoutStateType;
+    using layout::PostLayoutConstraints;
     using layout::toLayoutInput;
     using gui::HitTestContext;
     using gui::UIContext;
@@ -400,7 +404,7 @@ namespace elements {
             return shapedRun;
         }
 
-        Atomized atomize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, TextDescriptor& desc) {
+        Atomized atomize(Fragment<S>& fragment, AtomizeConstraints& constraints, SharedDescriptor& shared, TextDescriptor& desc) {
             std::vector<Atom> atoms;
             std::vector<TextPoint> allAtomPoints;
             std::vector<int> metadata;
@@ -437,15 +441,17 @@ namespace elements {
             return Atomized{ .id = fragment.id, .atoms = std::move(atoms) };
         }
 
-        ElementLayout layout(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, const SizeResult& sizeResult) {
-            auto li = toLayoutInput(shared, constraints.computedDisplay);
-            auto lr = ctx.layoutEngine.resolve(constraints, li, atomized, sizeResult);
-            std::visit([&](auto& state) { state.inlineFormatting = constraints.inlineFormatting; }, lr.layout);
+        ElementLayout layout(Fragment<S>& fragment, Constraints& constraints, const FlowCursor* flow, const InlineFormattingInput* inlineFormatting, style::Display computedDisplay, const ResolvedMargins& resolvedMargins, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, const SizeResult& sizeResult) {
+            auto li = toLayoutInput(shared, computedDisplay);
+            auto lr = ctx.layoutEngine.resolve(constraints, flow, inlineFormatting, li, resolvedMargins, atomized, sizeResult);
+            if (inlineFormatting) {
+                std::visit([&](auto& state) { state.inlineFormatting = *inlineFormatting; }, lr.layout);
+            }
             return lr;
         }
 
         template <LayoutStateType L>
-        Atomized postLayout(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, L& layout) {
+        Atomized postLayout(Fragment<S>& fragment, PostLayoutConstraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, L& layout) {
             atomized.usesDrawableAtoms = false;
             if (!constraints.textOverflow || !constraints.textOverflow->drawsEnding()) {
                 writePlacements(fragment, layout.atomOffsets);
@@ -615,7 +621,7 @@ namespace elements {
         }
 
         template <LayoutStateType L>
-        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, L& layout, const SizeResult&) {
+        Finalized<U> finalize(Fragment<S>& fragment, PostLayoutConstraints& constraints, SharedDescriptor& shared, TextDescriptor& desc, Atomized& atomized, L& layout, const SizeResult&) {
             float fontSize;
 
             if (constraints.inheritedProperties.fontSize.unit == Unit::Pt) {

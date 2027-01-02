@@ -23,11 +23,15 @@
 #include <unordered_map>
 
 namespace elements {
+    using layout::AtomizeConstraints;
     using layout::Atomized;
     using layout::Constraints;
     using layout::ElementLayout;
     using layout::Finalized;
+    using layout::FlowCursor;
+    using layout::InlineFormattingInput;
     using layout::LayoutStateType;
+    using layout::PostLayoutConstraints;
     using layout::toLayoutInput;
     using gui::HitTestContext;
     using gui::UIContext;
@@ -273,7 +277,7 @@ namespace elements {
             storage.activeRendition = renditionKey;
         }
 
-        Atomized atomize(Fragment<S>& fragment, Constraints&, SharedDescriptor& shared, ImageDescriptor& desc) {
+        Atomized atomize(Fragment<S>& fragment, AtomizeConstraints&, SharedDescriptor& shared, ImageDescriptor& desc) {
             if (shared.source && !shared.source->empty()) {
                 initializeAsset(fragment, *shared.source);
             }
@@ -307,14 +311,14 @@ namespace elements {
             return Atomized{ .id = fragment.id, .atoms = std::move(atoms) };
         }
 
-        ElementLayout layout(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, ImageDescriptor& desc, Atomized& atomized, const SizeResult& sizeResult) {
-            auto li = toLayoutInput(shared, constraints.computedDisplay);
-            auto lr = ctx.layoutEngine.resolve(constraints, li, atomized, sizeResult);
+        ElementLayout layout(Fragment<S>& fragment, Constraints& constraints, const FlowCursor* flow, const InlineFormattingInput* inlineFormatting, style::Display computedDisplay, const ResolvedMargins& resolvedMargins, SharedDescriptor& shared, ImageDescriptor& desc, Atomized& atomized, const SizeResult& sizeResult) {
+            auto li = toLayoutInput(shared, computedDisplay);
+            auto lr = ctx.layoutEngine.resolve(constraints, flow, inlineFormatting, li, resolvedMargins, atomized, sizeResult);
             return lr;
         }
 
         template <LayoutStateType L>
-        Atomized postLayout(Fragment<S>& fragment, Constraints&, SharedDescriptor& shared, ImageDescriptor& desc, Atomized& atomized, L& layout) {
+        Atomized postLayout(Fragment<S>& fragment, PostLayoutConstraints&, SharedDescriptor& shared, ImageDescriptor& desc, Atomized& atomized, L& layout) {
                         std::vector<Atom> atoms {};
             
             float width = layout.boxFragments.front().computedBox.width;
@@ -354,7 +358,7 @@ namespace elements {
         };
 
         template <LayoutStateType L>
-        Finalized<U> finalize(Fragment<S>& fragment, Constraints& constraints, SharedDescriptor& shared, ImageDescriptor& desc, Atomized& atomized, L& layout, const SizeResult& sizeResult) {
+        Finalized<U> finalize(Fragment<S>& fragment, PostLayoutConstraints& constraints, SharedDescriptor& shared, ImageDescriptor& desc, Atomized& atomized, L& layout, const SizeResult& sizeResult) {
             const auto& border = sizeResult.border;
             simd_float4 borderWidths {std::get<float>(border.top), std::get<float>(border.right), std::get<float>(border.bottom), std::get<float>(border.left)};
 

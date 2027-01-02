@@ -18,9 +18,11 @@
 namespace tree {
     using elements::ElementType;
     using elements::ProcessorType;
+    using layout::AtomizeConstraints;
     using layout::ChainID;
     using layout::Constraints;
     using layout::LayoutEngine;
+    using layout::PostLayoutConstraints;
     using gui::UIContext;
 
     struct RenderTree {
@@ -56,7 +58,7 @@ namespace tree {
 
         std::expected<void, bidi::BidiError> atomizePhase(
             TreeNode* node,
-            Constraints& constraints
+            AtomizeConstraints& constraints
         );
 
         void preLayoutPhase(TreeNode* node, const FrameInfo& frameInfo, Constraints& constraints);
@@ -68,9 +70,13 @@ namespace tree {
             Constraints constraints
         );
     
-        void postLayoutPhase(TreeNode* node, const FrameInfo& frameInfo, Constraints& constraints);
+        void postLayoutPhase(TreeNode* node, const FrameInfo& frameInfo, PostLayoutConstraints& constraints, bool ancestorMoved = false);
 
-        void finalizePhase(TreeNode* node, Constraints& constraints);
+        void finalizePhase(TreeNode* node, PostLayoutConstraints& constraints);
+
+        void invalidateLayoutCache(TreeNode* node);
+        std::optional<IntrinsicResult> lookupIntrinsicCache(uint64_t nodeId, const Constraints& constraints, const SizeRequest& req) const;
+        void storeIntrinsicCache(uint64_t nodeId, const Constraints& constraints, const SizeRequest& req, const IntrinsicResult& result);
 
         layout::LayoutResult layoutRecursive(
             TreeNode* node,
@@ -79,7 +85,9 @@ namespace tree {
             bool mutate,
             std::optional<SizeRequest> sizeRequestOverride = std::nullopt,
             std::optional<IntrinsicRequest> intrinsicWidthRequestOverride = std::nullopt,
-            std::optional<IntrinsicRequest> intrinsicHeightRequestOverride = std::nullopt
+            std::optional<IntrinsicRequest> intrinsicHeightRequestOverride = std::nullopt,
+            const layout::FlowCursor* flow = nullptr,
+            const layout::InlineFormattingInput* inlineFormatting = nullptr
         );
 
         animation::AnimationManager animationManager;
@@ -101,13 +109,37 @@ namespace tree {
 
 
         Constraints rootConstraints;
-        simd_float2 rootCursor;
         std::unordered_map<ChainID, CollapsedChain> collapsedChainMap;
         ChainID nextChainId = 0;
 
         std::unique_ptr<TreeNode> elementTree;
         std::vector<std::unique_ptr<TreeNode>> pendingDeletes;
 
-        std::unordered_map<size_t, SizeResult> sizeCache;
+        struct LayoutCacheEntry {
+            Constraints constraints;
+            std::optional<SizeRequest> sizeRequestOverride;
+            std::optional<IntrinsicRequest> intrinsicWidthRequestOverride;
+            std::optional<IntrinsicRequest> intrinsicHeightRequestOverride;
+
+            bool operator==(const LayoutCacheEntry&) const = default;
+        };
+
+        struct IntrinsicCacheEntry {
+            Constraints constraints;
+            SizeRequest request;
+            IntrinsicResult result;
+        };
+
+        struct NodeCache {
+            static constexpr size_t MaxIntrinsicEntries = 16;
+            std::optional<LayoutCacheEntry> layout;
+            std::vector<IntrinsicCacheEntry> intrinsics;
+            uint8_t nextIntrinsicSlot{0};
+        };
+
+        bool lookupLayoutCache(uint64_t nodeId, const LayoutCacheEntry& entry) const;
+        void storeLayoutCache(uint64_t nodeId, LayoutCacheEntry entry);
+
+        std::unordered_map<uint64_t, NodeCache> nodeCache;
     };
 }

@@ -1,16 +1,17 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 
 namespace style {
-    enum class SizeError {
+    enum class SizeError : uint8_t {
         Auto,
         IndefiniteBasis,
         FractionRequiresContext,
         ContentDependent
     };
 
-    enum class Unit {
+    enum class Unit : uint8_t {
         Px,
         Percent,
         Auto,
@@ -84,6 +85,8 @@ namespace style {
             auto resolved = resolve(basis);
             return resolved.value_or(defaultVal);
         }
+
+        bool operator==(const Size&) const = default;
 
         private:
             constexpr Size(float v, Unit u) : value(v), unit(u) {}

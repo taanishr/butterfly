@@ -887,8 +887,7 @@ namespace tree {
 
     std::shared_ptr<layout::InlineFormattingContext> buildInlineBoxes(
         RenderTree& tree, TreeNode* node, const FrameInfo& frameInfo,
-        const Constraints& constraints, const SizeRequest& request, const InlineSizingInput& sizing,
-        std::optional<std::unordered_map<size_t, SizeResult>&> sizeCache) {
+        const Constraints& constraints, const SizeRequest& request, const InlineSizingInput& sizing) {
         auto context = std::make_shared<layout::InlineFormattingContext>();
         auto& childrenLineBoxes = context->lineBoxes;
         auto& fragments = context->fragments;
@@ -898,7 +897,7 @@ namespace tree {
         size_t pendingStart = 0;
         float pendingWidth = 0.0f;
         bool lastFragmentHasBreakOpportunity = false;
-        layout::EdgeIntent edgeIntent = constraints.edgeIntent;
+        layout::EdgeIntent edgeIntent{};
         SizeState availableWidth = calculateSize(sizing.availableWidth, std::monostate{});
         const bool isLtr = constraints.inheritedProperties.direction == layout::Direction::ltr;
 
@@ -915,6 +914,16 @@ namespace tree {
             
             if (flow[i].kind != InlineFlowKind::Block) {
                 SizeRequest childRequest {
+                    .resolvingIntrinsicWidth = request.intrinsicWidthRequest.value_or(IntrinsicRequest::None) != IntrinsicRequest::None,
+                    .resolvingIntrinsicHeight = request.intrinsicHeightRequest.value_or(IntrinsicRequest::None) != IntrinsicRequest::None,
+                    .available = {.width = constraints.availableWidth, .height = constraints.availableHeight},
+                    .automaticWidth = (child->shared.position == Position::Absolute || child->shared.position == Position::Fixed)
+                        ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
+                    .automaticHeight = AutomaticSizing::UseContent,
+                    .automaticMinimumWidth = AutomaticMinimum::Zero,
+                    .automaticMinimumHeight = AutomaticMinimum::Zero,
+                    .intrinsicWidthRequest = request.intrinsicWidthRequest,
+                    .intrinsicHeightRequest = request.intrinsicHeightRequest,
                     .position = child->shared.position,
                     .specified = {
                         .width = tree.animationManager.width(child->animations[animation::Animatable::Width], child->shared.width),
@@ -925,7 +934,6 @@ namespace tree {
                         .width = child->shared.maxWidth ? SizeState{*child->shared.maxWidth} : SizeState{std::monostate{}},
                         .height = child->shared.maxHeight ? SizeState{*child->shared.maxHeight} : SizeState{std::monostate{}},
                     },
-                    .available = {.width = constraints.availableWidth, .height = constraints.availableHeight},
                     .top = child->shared.top,
                     .right = child->shared.right,
                     .bottom = child->shared.bottom,
@@ -940,15 +948,6 @@ namespace tree {
                     .borderLeft = child->shared.border.leftWidth.value_or(child->shared.border.width),
                     .margins = margins,
                     .aspectRatio = child->shared.aspectRatio,
-                    .automaticWidth = (child->shared.position == Position::Absolute || child->shared.position == Position::Fixed)
-                        ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
-                    .automaticHeight = AutomaticSizing::UseContent,
-                    .automaticMinimumWidth = AutomaticMinimum::Zero,
-                    .automaticMinimumHeight = AutomaticMinimum::Zero,
-                    .intrinsicWidthRequest = request.intrinsicWidthRequest,
-                    .intrinsicHeightRequest = request.intrinsicHeightRequest,
-                    .resolvingIntrinsicWidth = request.intrinsicWidthRequest.value_or(IntrinsicRequest::None) != IntrinsicRequest::None,
-                    .resolvingIntrinsicHeight = request.intrinsicHeightRequest.value_or(IntrinsicRequest::None) != IntrinsicRequest::None,
                 };
 
                 if (flow[i].kind == InlineFlowKind::Text) {
@@ -980,7 +979,7 @@ namespace tree {
                         lastFragmentHasBreakOpportunity
                     );
                 } else if (flow[i].kind == InlineFlowKind::Atomic) {
-                    const auto sizeResult = evaluateSize(tree, child, frameInfo, constraints, childRequest, sizeCache);
+                    const auto sizeResult = evaluateSize(tree, child, frameInfo, constraints, childRequest);
                     const auto& run = child->textBidiInput->runs.front();
                     appendAtomicInlineFragment(
                         flow,
@@ -1093,6 +1092,12 @@ namespace tree {
                 }
             } else { // why is this split across two ifs? I dont fw this; probably because of a lgeacy sizing thing
                 SizeRequest childRequest {
+                    .available = {.width = constraints.availableWidth, .height = constraints.availableHeight},
+                    .automaticWidth = (child->shared.position == Position::Absolute || child->shared.position == Position::Fixed)
+                        ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
+                    .automaticHeight = AutomaticSizing::UseContent,
+                    .automaticMinimumWidth = AutomaticMinimum::Zero,
+                    .automaticMinimumHeight = AutomaticMinimum::Zero,
                     .position = child->shared.position,
                     .specified = {
                         .width = tree.animationManager.width(child->animations[animation::Animatable::Width], child->shared.width),
@@ -1103,7 +1108,6 @@ namespace tree {
                         .width = child->shared.maxWidth ? SizeState{*child->shared.maxWidth} : SizeState{std::monostate{}},
                         .height = child->shared.maxHeight ? SizeState{*child->shared.maxHeight} : SizeState{std::monostate{}},
                     },
-                    .available = {.width = constraints.availableWidth, .height = constraints.availableHeight},
                     .top = child->shared.top,
                     .right = child->shared.right,
                     .bottom = child->shared.bottom,
@@ -1118,11 +1122,6 @@ namespace tree {
                     .borderLeft = child->shared.border.leftWidth.value_or(child->shared.border.width),
                     .margins = margins,
                     .aspectRatio = child->shared.aspectRatio,
-                    .automaticWidth = (child->shared.position == Position::Absolute || child->shared.position == Position::Fixed)
-                        ? AutomaticSizing::UseContent : AutomaticSizing::UseAvailable,
-                    .automaticHeight = AutomaticSizing::UseContent,
-                    .automaticMinimumWidth = AutomaticMinimum::Zero,
-                    .automaticMinimumHeight = AutomaticMinimum::Zero
                 };
 
                 commitPendingFragments(
@@ -1145,7 +1144,7 @@ namespace tree {
                     }
                 }
 
-                const auto sizeResult = evaluateSize(tree, child, frameInfo, constraints, childRequest, sizeCache);
+                const auto sizeResult = evaluateSize(tree, child, frameInfo, constraints, childRequest);
                 float advance = 0.0f;
 
                 if (edgeIntent.edgeDisplayMode == Display::Block) {
@@ -1204,7 +1203,7 @@ namespace tree {
                     .widthRequest = IntrinsicRequest::Minimum,
                     .trackIntrinsicWidth = false,
                 };
-                auto minContext = buildInlineBoxes(tree, node, frameInfo, constraints, request, minimumSizing, sizeCache);
+                auto minContext = buildInlineBoxes(tree, node, frameInfo, constraints, request, minimumSizing);
                 context->minFragments = std::move(minContext->fragments);
                 context->minLineBoxes = std::move(minContext->lineBoxes);
                 context->minNodeFragments = std::move(minContext->nodeFragments);
@@ -1216,7 +1215,7 @@ namespace tree {
                     .widthRequest = IntrinsicRequest::Maximum,
                     .trackIntrinsicWidth = false,
                 };
-                auto maxContext = buildInlineBoxes(tree, node, frameInfo, constraints, request, maximumSizing, sizeCache);
+                auto maxContext = buildInlineBoxes(tree, node, frameInfo, constraints, request, maximumSizing);
                 context->maxFragments = std::move(maxContext->fragments);
                 context->maxLineBoxes = std::move(maxContext->lineBoxes);
                 context->maxNodeFragments = std::move(maxContext->nodeFragments);
