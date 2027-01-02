@@ -65,6 +65,10 @@ vertex DivVertexOut vertex_div(
     return out;
 }
 
+constant bool kOpaqueFlat [[function_constant(0)]];
+constant bool kHasClips [[function_constant(1)]];
+constant bool kFullEffects [[function_constant(2)]];
+
 fragment float4 fragment_div(
     DivVertexOut in [[stage_in]],
     constant DivUniforms* uniforms [[buffer(0)]],
@@ -72,63 +76,76 @@ fragment float4 fragment_div(
     constant DivGeometry* geometry [[buffer(2)]]
 )
 {
-    DivGeometry g = geometry[in.instance_id];
-
-    if (outside_clips(in.screenPosition, clips, g.numClips)) {
-        discard_fragment();
+    if (kOpaqueFlat) {
+        return float4(uniforms->color.rgb, 1.0);
     }
 
-    BorderUniform border = uniforms->border;
-    border.widths = g.borderWidths;
+    DivGeometry g = geometry[in.instance_id];
+
+    if (kHasClips && g.numClips > 0 && outside_clips(in.screenPosition, clips, g.numClips)) {
+        discard_fragment();
+    }
 
     float2 localPosition = in.worldPosition.xy - g.rectCenter;
     float d = rounded_rect_sdf(localPosition, g.halfExtent, g.cornerRadius);
 
     float px = fwidth(d);
-
     float outerMask = clamp(0.5 - d/px, 0.0, 1.0);
 
-    float innerD = inset_rounded_rect_sdf(localPosition, g.halfExtent, g.cornerRadius, border.widths);
-    float innerMask = clamp(0.5 - innerD/px, 0.0, 1.0);
-
-    float ringMask = clamp(outerMask - innerMask, 0.0, 1.0);
-    float borderD = border_pattern(localPosition, g.halfExtent, g.cornerRadius, border);
-    float borderMask = ringMask * clamp(0.5 - borderD/px, 0.0, 1.0);
-    float fillMask = outerMask;
-
-    float4 fillColor = uniforms->color;
-    float4 borderColor = border.color;
-    ShadowUniform shadow = uniforms->shadow;
-
-    float outerCoverage = shadow_coverage(localPosition - shadow.offset, g.halfExtent,
-                                          g.cornerRadius, shadow.sigma, shadow.spread, float4(0.0));
-    float innerCoverage = shadow_coverage(localPosition - shadow.offset, g.halfExtent,
-                                          g.cornerRadius, shadow.sigma, -shadow.spread,
-                                          border.widths);
-    
-    float outerShadowMask = outerCoverage * (1.0 - outerMask) * float(shadow.inset == 0);
-    float insetShadowMask = (1.0 - innerCoverage) * innerMask * float(shadow.inset != 0);
-
-    float3 premulFill = fillColor.rgb * fillColor.a;
-    float fillAlpha = fillColor.a;
-
-    float insetAlpha = shadow.color.a * insetShadowMask;
-    float3 premulInset = (shadow.color.rgb * insetAlpha + premulFill * (1.0 - insetAlpha)) * fillMask;
-    float insetOverFillAlpha = (insetAlpha + fillAlpha * (1.0 - insetAlpha)) * fillMask;
-
-    float outerAlpha = shadow.color.a * outerShadowMask;
-    float3 premulOuter = shadow.color.rgb * outerAlpha;
-
-    float borderAlpha = borderColor.a * borderMask;
-    float3 premulBorder = borderColor.rgb * borderAlpha;
-
-    float alpha = borderAlpha + insetOverFillAlpha * (1.0 - borderAlpha) + outerAlpha;
-
-    float3 rgb = premulBorder + premulInset * (1.0 - borderAlpha) + premulOuter;
-
-    if (alpha > 1e-6) {
-        rgb /= alpha;
+    float innerMask = outerMask;
+    float borderMask = 0.0;
+    if (any(g.borderWidths > 0.0)) {
+        float innerD = inset_rounded_rect_sdf(localPosition, g.halfExtent, g.cornerRadius, g.borderWidths);
+        innerMask = clamp(0.5 - innerD/px, 0.0, 1.0);
+        float ringMask = clamp(outerMask - innerMask, 0.0, 1.0);
+        if (kFullEffects) {
+            BorderUniform border = uniforms->border;
+            border.widths = g.borderWidths;
+            float borderD = border_pattern(localPosition, g.halfExtent, g.cornerRadius, border);
+            borderMask = ringMask * clamp(0.5 - borderD/px, 0.0, 1.0);
+        } else {
+            borderMask = ringMask;
+        }
     }
 
-    return float4(rgb, alpha * uniforms->opacity);
+    half fillMask = half(outerMask);
+    half4 fillColor = half4(uniforms->color);
+    half3 premulFill = fillColor.rgb * fillColor.a;
+    half fillAlpha = fillColor.a;
+
+    half3 premulInset = premulFill * fillMask;
+    half insetOverFillAlpha = fillAlpha * fillMask;
+    half3 premulOuter = half3(0.0h);
+    half outerAlpha = 0.0h;
+
+    if (kFullEffects) {
+        ShadowUniform shadow = uniforms->shadow;
+        if (shadow.color.a > 0.0) {
+            if (shadow.inset == 0) {
+                float outerCoverage = shadow_coverage(localPosition - shadow.offset, g.halfExtent,
+                                                      g.cornerRadius, shadow.sigma, shadow.spread, float4(0.0));
+                half outerShadowMask = half(outerCoverage * (1.0 - outerMask));
+                outerAlpha = half(shadow.color.a) * outerShadowMask;
+                premulOuter = half3(shadow.color.rgb) * outerAlpha;
+            } else {
+                float innerCoverage = shadow_coverage(localPosition - shadow.offset, g.halfExtent,
+                                                      g.cornerRadius, shadow.sigma, -shadow.spread,
+                                                      g.borderWidths);
+                half insetShadowMask = half((1.0 - innerCoverage) * innerMask);
+                half insetAlpha = half(shadow.color.a) * insetShadowMask;
+                premulInset = (half3(shadow.color.rgb) * insetAlpha + premulFill * (1.0h - insetAlpha)) * fillMask;
+                insetOverFillAlpha = (insetAlpha + fillAlpha * (1.0h - insetAlpha)) * fillMask;
+            }
+        }
+    }
+
+    half4 borderColor = half4(uniforms->border.color);
+    half borderAlpha = borderColor.a * half(borderMask);
+    half3 premulBorder = borderColor.rgb * borderAlpha;
+
+    half alpha = borderAlpha + insetOverFillAlpha * (1.0h - borderAlpha) + outerAlpha;
+    half3 rgb = premulBorder + premulInset * (1.0h - borderAlpha) + premulOuter;
+
+    half opacity = half(uniforms->opacity);
+    return float4(float3(rgb * opacity), float(alpha * opacity));
 }

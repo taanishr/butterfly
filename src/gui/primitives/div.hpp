@@ -98,6 +98,14 @@ namespace elements {
         simd_float3x3 transform;
     };
 
+    enum class DivPipeline : uint8_t {
+        OpaqueFlat = 0,
+        Simple = 1,
+        SimpleClipped = 2,
+        Full = 3,
+        Count = 4
+    };
+
     struct DivStorage {
         DivStorage(UIContext& ctx):
             atomsBuffer{ctx.allocator, 4*sizeof(DivPoint), MaxOutstandingFrameCount},
@@ -112,6 +120,8 @@ namespace elements {
         FrameBufferedBuffer<DivUniforms> uniformsBuffer;
         FrameBufferedBuffer<DivGeometry> fragmentsBuffer;
         FrameBufferedBuffer<ClipUniform> clipsBuffer;
+        DivPipeline pipeline{DivPipeline::Full};
+        bool culled{false};
     };
 
     template <typename S = DivStorage>
@@ -160,7 +170,7 @@ namespace elements {
         {}
         
         // pipeline specific
-        void buildPipeline(MTL::RenderPipelineState*& pipeline) {
+        void buildPipeline(MTL::RenderPipelineState*& pipeline, DivPipeline variant) {
             MTL::RenderPipelineDescriptor* renderPipelineDescriptor = MTL::RenderPipelineDescriptor::alloc()->init();
             
             // set up vertex descriptor
@@ -183,24 +193,49 @@ namespace elements {
             renderPipelineDescriptor->setVertexFunction(vertexFunction);
             
             // color attachments
-            renderPipelineDescriptor->colorAttachments()->object(0)->setPixelFormat(ctx.view->colorPixelFormat());
-            renderPipelineDescriptor->colorAttachments()->object(0)->setBlendingEnabled(true);
-            renderPipelineDescriptor->colorAttachments()->object(0)->setAlphaBlendOperation(MTL::BlendOperationAdd);
-            renderPipelineDescriptor->colorAttachments()->object(0)->setSourceRGBBlendFactor(MTL::BlendFactorSourceAlpha);
-            renderPipelineDescriptor->colorAttachments()->object(0)->setDestinationRGBBlendFactor(MTL::BlendFactorOneMinusSourceAlpha);
-            renderPipelineDescriptor->colorAttachments()->object(0)->setSourceAlphaBlendFactor(MTL::BlendFactorSourceAlpha);
-            renderPipelineDescriptor->colorAttachments()->object(0)->setDestinationAlphaBlendFactor(MTL::BlendFactorOneMinusSourceAlpha);
+            const bool opaqueFlat = variant == DivPipeline::OpaqueFlat;
+            const bool hasClips = variant == DivPipeline::SimpleClipped || variant == DivPipeline::Full;
+            const bool fullEffects = variant == DivPipeline::Full;
+
+            auto* colorAttachment = renderPipelineDescriptor->colorAttachments()->object(0);
+            colorAttachment->setPixelFormat(ctx.view->colorPixelFormat());
+            if (opaqueFlat) {
+                colorAttachment->setBlendingEnabled(false);
+            } else {
+                colorAttachment->setBlendingEnabled(true);
+                colorAttachment->setAlphaBlendOperation(MTL::BlendOperationAdd);
+                colorAttachment->setSourceRGBBlendFactor(MTL::BlendFactorOne);
+                colorAttachment->setDestinationRGBBlendFactor(MTL::BlendFactorOneMinusSourceAlpha);
+                colorAttachment->setSourceAlphaBlendFactor(MTL::BlendFactorOne);
+                colorAttachment->setDestinationAlphaBlendFactor(MTL::BlendFactorOneMinusSourceAlpha);
+            }
             
             
             renderPipelineDescriptor->setDepthAttachmentPixelFormat(ctx.view->depthStencilPixelFormat());
             
             
             // set up fragment function
-            MTL::Function* fragmentFunction = ctx.shaderLibrary->newFunction(NS::String::string("fragment_div", NS::UTF8StringEncoding));
+            MTL::FunctionConstantValues* constants = MTL::FunctionConstantValues::alloc()->init();
+            // constants encode which shader pipeline to use; skips lots of expensive shader steps for simpler permutations
+            constants->setConstantValue(&opaqueFlat, MTL::DataTypeBool, NS::UInteger(0));
+            constants->setConstantValue(&hasClips, MTL::DataTypeBool, NS::UInteger(1));
+            constants->setConstantValue(&fullEffects, MTL::DataTypeBool, NS::UInteger(2));
+
+            NS::Error* error = nullptr;
+            MTL::Function* fragmentFunction = ctx.shaderLibrary->newFunction(
+                NS::String::string("fragment_div", NS::UTF8StringEncoding),
+                constants,
+                &error
+            );
+            constants->release();
+
+            if (error != nullptr)
+                std::println("error in fragment function creation: {}", error->localizedDescription()->utf8String());
+
             renderPipelineDescriptor->setFragmentFunction(fragmentFunction);
             
             
-            NS::Error* error = nullptr;
+            error = nullptr;
             pipeline = ctx.device->newRenderPipelineState(renderPipelineDescriptor, &error);
             
             if (error != nullptr)
@@ -210,18 +245,23 @@ namespace elements {
             renderPipelineDescriptor->release();
             vertexDescriptor->release();
             vertexFunction->release();
+            if (fragmentFunction) {
+                fragmentFunction->release();
+            }
         }
         
         
-        MTL::RenderPipelineState* getPipeline() {
+        MTL::RenderPipelineState* getPipeline(DivPipeline variant) {
             static std::once_flag initFlag;
-            static MTL::RenderPipelineState* pipeline = nullptr;
+            static std::array<MTL::RenderPipelineState*, static_cast<size_t>(DivPipeline::Count)> pipelines {};
         
             std::call_once(initFlag, [&](){
-                buildPipeline(pipeline);
+                for (size_t i = 0; i < pipelines.size(); ++i) {
+                    buildPipeline(pipelines[i], static_cast<DivPipeline>(i));
+                }
             });
         
-            return pipeline;
+            return pipelines[static_cast<size_t>(variant)];
         }
         
         // resolve percents as explicit width/height, also resolve explicit width/height (like divs default 100% width?)
@@ -408,28 +448,132 @@ namespace elements {
                     std::max(fragmentBox.height, fragmentBox.height + shadow.offset.y + shadowExtent)
                 };
 
-                geometry.numClips = static_cast<uint32_t>(layout.clipUniforms.size());
+                geometry.numClips = 0;
                 geometry.transform = constraints.transform;
 
                 geometries.push_back(geometry);
             }
 
-            std::array<DivPoint, 4> atomPoints {{
-                {{0, 0}, 0},
-                {{1, 0}, 0},
-                {{0, 1}, 0},
-                {{1, 1}, 0},
-            }};
+            // this checks, using the gpu's shader map, if something will be culled
+            //
+            std::vector<ClipUniform> activeClips;
+            bool culled = false;
 
-            fragment.fragmentStorage.atomsBuffer.write(ctx.frameIndex, atomPoints.data(), 4*sizeof(DivPoint));
+            if (!layout.clipUniforms.empty() && !geometries.empty()) {
+                activeClips.reserve(layout.clipUniforms.size());
 
-            fragment.fragmentStorage.uniformsBuffer.write(ctx.frameIndex, &uniforms, sizeof(DivUniforms));
-            fragment.fragmentStorage.fragmentsBuffer.write(ctx.frameIndex, geometries.data(), sizeof(DivGeometry) * geometries.size());
-            fragment.fragmentStorage.clipsBuffer.write(
-                ctx.frameIndex,
-                layout.clipUniforms.data(),
-                sizeof(ClipUniform) * layout.clipUniforms.size()
-            );
+                for (const auto& clip : layout.clipUniforms) {
+                    if (clip.halfExtent.x <= 0.0f || clip.halfExtent.y <= 0.0f) {
+                        culled = true;
+                        break;
+                    }
+
+                    bool allFragmentsOutside = true;
+                    bool allCornersInside = true;
+
+                    for (size_t i = 0; i < geometries.size(); ++i) {
+                        const auto& g = geometries[i];
+                        const auto offset = layout.atomOffsets[i];
+                        const std::array<simd_float2, 4> worldCorners {{
+                            { offset.x + g.quadMin.x, offset.y + g.quadMin.y },
+                            { offset.x + g.quadMax.x, offset.y + g.quadMin.y },
+                            { offset.x + g.quadMin.x, offset.y + g.quadMax.y },
+                            { offset.x + g.quadMax.x, offset.y + g.quadMax.y },
+                        }};
+
+                        float minX = std::numeric_limits<float>::infinity();
+                        float maxX = -std::numeric_limits<float>::infinity();
+                        float minY = std::numeric_limits<float>::infinity();
+                        float maxY = -std::numeric_limits<float>::infinity();
+
+                        for (const auto& wc : worldCorners) {
+                            simd_float3 screenPos = simd_mul(g.transform, simd_float3{wc.x, wc.y, 1.0f});
+                            simd_float3 localClip = simd_mul(clip.inverseTransform, simd_float3{screenPos.x, screenPos.y, 1.0f});
+                            simd_float2 q { localClip.x - clip.rectCenter.x, localClip.y - clip.rectCenter.y };
+
+                            minX = std::min(minX, q.x);
+                            maxX = std::max(maxX, q.x);
+                            minY = std::min(minY, q.y);
+                            maxY = std::max(maxY, q.y);
+
+                            if (allCornersInside && rounded_rect_sdf(q, clip.halfExtent, clip.cornerRadius) > -1e-3f) {
+                                allCornersInside = false;
+                            }
+                        }
+
+                        constexpr float outsideMargin = 1.0f;
+                        const bool fragmentOutside =
+                            maxX < -clip.halfExtent.x - outsideMargin ||
+                            minX > clip.halfExtent.x + outsideMargin ||
+                            maxY < -clip.halfExtent.y - outsideMargin ||
+                            minY > clip.halfExtent.y + outsideMargin;
+
+                        if (!fragmentOutside) {
+                            allFragmentsOutside = false;
+                        }
+                    }
+
+                    if (allFragmentsOutside) {
+                        culled = true;
+                        break;
+                    }
+
+                    if (!allCornersInside) {
+                        activeClips.push_back(clip);
+                    }
+                }
+            }
+
+            fragment.fragmentStorage.culled = culled;
+
+            // if not culled, setup shader pipeline
+            if (!culled) {
+                const uint32_t numClips = static_cast<uint32_t>(activeClips.size());
+                for (auto& g : geometries) {
+                    g.numClips = numClips;
+                }
+
+                const bool hasBorder = uniforms.border.color.w > 0.0f && simd_reduce_max(uniforms.border.widths) > 0.0f;
+                const bool hasShadow = uniforms.shadow.color.w > 0.0f;
+                const bool hasRadius =
+                    cornerRadius.topLeft.x > 0.0f || cornerRadius.topLeft.y > 0.0f ||
+                    cornerRadius.topRight.x > 0.0f || cornerRadius.topRight.y > 0.0f ||
+                    cornerRadius.bottomRight.x > 0.0f || cornerRadius.bottomRight.y > 0.0f ||
+                    cornerRadius.bottomLeft.x > 0.0f || cornerRadius.bottomLeft.y > 0.0f;
+                const bool isAxisAligned =
+                    std::abs(constraints.transform.columns[0].y) <= 1e-5f &&
+                    std::abs(constraints.transform.columns[1].x) <= 1e-5f;
+                const bool isOpaque = uniforms.color.w >= 1.0f && uniforms.opacity >= 1.0f;
+
+                if (hasShadow || (hasBorder && uniforms.border.style != style::BorderStyle::Solid)) {
+                    fragment.fragmentStorage.pipeline = DivPipeline::Full;
+                } else if (numClips > 0) {
+                    fragment.fragmentStorage.pipeline = DivPipeline::SimpleClipped;
+                } else if (!hasBorder && !hasRadius && isOpaque && isAxisAligned) {
+                    fragment.fragmentStorage.pipeline = DivPipeline::OpaqueFlat;
+                } else {
+                    fragment.fragmentStorage.pipeline = DivPipeline::Simple;
+                }
+
+                std::array<DivPoint, 4> atomPoints {{
+                    {{0, 0}, 0},
+                    {{1, 0}, 0},
+                    {{0, 1}, 0},
+                    {{1, 1}, 0},
+                }};
+
+                fragment.fragmentStorage.atomsBuffer.write(ctx.frameIndex, atomPoints.data(), 4*sizeof(DivPoint));
+
+                fragment.fragmentStorage.uniformsBuffer.write(ctx.frameIndex, &uniforms, sizeof(DivUniforms));
+                fragment.fragmentStorage.fragmentsBuffer.write(ctx.frameIndex, geometries.data(), sizeof(DivGeometry) * geometries.size());
+                if (!activeClips.empty()) {
+                    fragment.fragmentStorage.clipsBuffer.write(
+                        ctx.frameIndex,
+                        activeClips.data(),
+                        sizeof(ClipUniform) * activeClips.size()
+                    );
+                }
+            }
             
             return Finalized<U> {
                 .id = fragment.id,
@@ -445,7 +589,8 @@ namespace elements {
             // the obvious ideal is: separate shaders
             // so we'd switch on what finalized's DivStyleUniforms type looks like
             // then run diff pipelines for each
-            if (finalized.atomized.atoms.empty()) {
+            // if culled, skip
+            if (finalized.atomized.atoms.empty() || fragment.fragmentStorage.culled) {
                 return;
             }
 
@@ -458,7 +603,8 @@ namespace elements {
                 return;
             }
 
-            auto pipeline = getPipeline();
+            const DivPipeline variant = fragment.fragmentStorage.pipeline;
+            auto pipeline = getPipeline(variant);
             encoder->setRenderPipelineState(pipeline);
             
             // vertex buffers
@@ -468,7 +614,6 @@ namespace elements {
             
             // fragment buffers
             auto uniformsBuf = fragment.fragmentStorage.uniformsBuffer.getBinding();
-            auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBinding();
             auto fragmentsBuf = fragment.fragmentStorage.fragmentsBuffer.getBinding();
 
             encoder->setVertexBuffer(atomBuf.buffer, atomBuf.offset, 0);
@@ -477,8 +622,13 @@ namespace elements {
             encoder->setVertexBuffer(fragmentsBuf.buffer, fragmentsBuf.offset, 3);
 
             encoder->setFragmentBuffer(uniformsBuf.buffer, uniformsBuf.offset, 0);
-            encoder->setFragmentBuffer(clipsBuf.buffer, clipsBuf.offset, 1);
-            encoder->setFragmentBuffer(fragmentsBuf.buffer, fragmentsBuf.offset, 2);
+            if (variant == DivPipeline::SimpleClipped || variant == DivPipeline::Full) {
+                auto clipsBuf = fragment.fragmentStorage.clipsBuffer.getBinding();
+                encoder->setFragmentBuffer(clipsBuf.buffer, clipsBuf.offset, 1);
+            }
+            if (variant != DivPipeline::OpaqueFlat) {
+                encoder->setFragmentBuffer(fragmentsBuf.buffer, fragmentsBuf.offset, 2);
+            }
 
             encoder->drawPrimitives(MTL::PrimitiveTypeTriangleStrip, NS::UInteger(0), NS::UInteger(4), NS::UInteger(finalized.atomized.atoms.size()));
         }
