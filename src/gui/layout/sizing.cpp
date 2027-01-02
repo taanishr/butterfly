@@ -592,7 +592,8 @@ auto measureIntrinsicWidth(
     req.override.width = style::Size::autoSize();
     req.automaticWidth = AutomaticSizing::UseContent;
 
-    if (useCache) {
+    const bool cacheIntrinsic = useCache && (!node->children.empty() || node->shared.text.has_value() || node->element->isReplaced());
+    if (cacheIntrinsic) {
         if (auto cached = tree.lookupIntrinsicCache(node->id, constraints, req)) {
             return *cached;
         }
@@ -606,7 +607,7 @@ auto measureIntrinsicWidth(
         ? IntrinsicResult{.minimum = intrinsic->minimum, .maximum = intrinsic->maximum}
         : IntrinsicResult{.minimum = SizeError::ContentDependent, .maximum = SizeError::ContentDependent};
 
-    if (useCache) {
+    if (cacheIntrinsic) {
         tree.storeIntrinsicCache(node->id, constraints, req, result);
     }
 
@@ -650,7 +651,8 @@ auto measureIntrinsicHeight(
         req.override.width = *resolvedWidth;
     }
 
-    if (useCache) {
+    const bool cacheIntrinsic = useCache && (!node->children.empty() || node->shared.text.has_value() || node->element->isReplaced());
+    if (cacheIntrinsic) {
         if (auto cached = tree.lookupIntrinsicCache(node->id, constraints, req)) {
             return *cached;
         }
@@ -664,7 +666,7 @@ auto measureIntrinsicHeight(
         ? IntrinsicResult{.minimum = intrinsic->minimum, .maximum = intrinsic->maximum}
         : IntrinsicResult{.minimum = SizeError::ContentDependent, .maximum = SizeError::ContentDependent};
 
-    if (useCache) {
+    if (cacheIntrinsic) {
         tree.storeIntrinsicCache(node->id, constraints, req, result);
     }
 

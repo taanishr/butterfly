@@ -3,13 +3,14 @@
 #include "sizing.hpp"
 #include "gui/platform/macos/metal_imports.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <simd/matrix.h>
 #include <string>
 #include <vector>
 
 namespace style {
-    enum class Position {
+    enum class Position : uint8_t {
         Absolute,
         Fixed,
         Static,
@@ -17,7 +18,7 @@ namespace style {
         Sticky,
     };
 
-    enum class Display {
+    enum class Display : uint8_t {
         Block,
         Inline,
         Flex,
@@ -25,14 +26,14 @@ namespace style {
         None
     };
 
-    enum class FlexDirection {
+    enum class FlexDirection : uint8_t {
         Row,
         Col,
         RowReverse,
         ColReverse
     };
 
-    enum class JustifyContent {
+    enum class JustifyContent : uint8_t {
         FlexStart,
         FlexEnd,
         Center,
@@ -45,20 +46,20 @@ namespace style {
         End
     };
 
-    enum class AlignItems {
+    enum class AlignItems : uint8_t {
         Stretch,
         FlexStart,
         FlexEnd,
         Center,
     };
 
-    enum class FlexWrap {
+    enum class FlexWrap : uint8_t {
         NoWrap,
         Wrap,
         WrapReverse
     };
 
-    enum class AlignContent {
+    enum class AlignContent : uint8_t {
         Stretch,
         FlexStart,
         FlexEnd,
@@ -71,7 +72,7 @@ namespace style {
         End
     };
 
-    enum class AlignSelf {
+    enum class AlignSelf : uint8_t {
         Auto,
         Stretch,
         FlexStart,
@@ -79,14 +80,14 @@ namespace style {
         Center
     };
 
-    enum class JustifyItems {
+    enum class JustifyItems : uint8_t {
         Stretch,
         Start,
         End,
         Center
     };
 
-    enum class JustifySelf {
+    enum class JustifySelf : uint8_t {
         Auto,
         Stretch,
         Start,
@@ -94,30 +95,30 @@ namespace style {
         Center
     };
 
-    enum class Overflow {
+    enum class Overflow : uint8_t {
         Visible,
         Hidden,
         Scroll
     };
 
-    enum class PointerEvents {
+    enum class PointerEvents : uint8_t {
         Auto,
         None
     };
 
-    enum class WhiteSpace {
+    enum class WhiteSpace : uint8_t {
         Normal,
         NoWrap,
         Pre,
         PreWrap
     };
 
-    enum class WordBreak {
+    enum class WordBreak : uint8_t {
         Normal,
         BreakAll
     };
 
-    enum class TextAlign {
+    enum class TextAlign : uint8_t {
         Start,
         Left,
         Center,
@@ -125,7 +126,7 @@ namespace style {
     };
 
     struct TextOverflow {
-        enum class Mode {
+        enum class Mode : uint8_t {
             Clip,
             Ellipsis,
             Custom

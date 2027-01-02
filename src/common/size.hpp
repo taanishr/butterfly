@@ -1,16 +1,17 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 
 namespace style {
-    enum class SizeError {
+    enum class SizeError : uint8_t {
         Auto,
         IndefiniteBasis,
         FractionRequiresContext,
         ContentDependent
     };
 
-    enum class Unit {
+    enum class Unit : uint8_t {
         Px,
         Percent,
         Auto,

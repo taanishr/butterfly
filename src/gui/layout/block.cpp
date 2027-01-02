@@ -223,6 +223,16 @@ namespace layout {
         Constraints childConstraints, const SizeRequest& sizeRequest, const SizeResult& sizeResult,
         bool mutate
     ) {
+        if (node->children.empty()) {
+            if (sizeRequest.resolvingIntrinsicWidth) {
+                return resolveContributionWidth(IntrinsicSizes{}, sizeResult);
+            }
+            if (sizeRequest.resolvingIntrinsicHeight) {
+                return resolveContributionHeight(IntrinsicSizes{}, sizeResult);
+            }
+            return std::nullopt;
+        }
+
         std::optional<IntrinsicSizes> intrinsicResult;
 
         if (sizeRequest.resolvingIntrinsicWidth || sizeRequest.resolvingIntrinsicHeight) {

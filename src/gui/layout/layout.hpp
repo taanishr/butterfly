@@ -175,7 +175,7 @@ namespace layout {
         bool collapsable {};
     };
 
-    enum class Direction {
+    enum class Direction : uint8_t {
         ltr,
         rtl
     };
@@ -186,12 +186,12 @@ namespace layout {
     };
 
     struct InheritedProperties {
+        simd_float4 color{1, 1, 1, 1};
+        Size fontSize{Size::pt(24.0f)};
+        uint32_t font{0};
+        float lineHeight{1.0f};
         Direction direction{Direction::ltr};
         TextAlign textAlign{TextAlign::Start};
-        simd_float4 color{1, 1, 1, 1};
-        uint32_t font{0};
-        Size fontSize{Size::pt(24.0f)};
-        float lineHeight{1.0f};
         WhiteSpace whiteSpace{WhiteSpace::Normal};
         WordBreak wordBreak{WordBreak::Normal};
 

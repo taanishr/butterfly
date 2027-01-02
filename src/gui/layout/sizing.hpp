@@ -3,6 +3,7 @@
 #include "margins.hpp"
 #include "common/overloaded.hpp"
 #include "common/size.hpp"
+#include <cstdint>
 #include <expected>
 #include <format>
 #include <optional>
@@ -71,14 +72,14 @@ namespace tree {
 }
 
 namespace style {
-    enum class Position;
+    enum class Position : uint8_t;
 }
 
 using style::SizeError;
 
 // optional vs none
 // this acts more like an override for the type of req you want (instead of relying on the automated path)
-enum class IntrinsicRequest {
+enum class IntrinsicRequest : uint8_t {
     None,
     Minimum,
     Maximum,
@@ -94,12 +95,12 @@ struct InlineSizingInput {
 
 // CHILDREN SHOULD MAKE THEIR OWN SIZING REQUEST based ON parent constraints
 // so parents do not provide the request, they provide the information to make a request
-enum class AutomaticSizing {
+enum class AutomaticSizing : uint8_t {
     UseAvailable,
     UseContent,
 };
 
-enum class AutomaticMinimum {
+enum class AutomaticMinimum : uint8_t {
     Zero,
     ContentBased,
 };
