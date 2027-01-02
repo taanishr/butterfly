@@ -137,6 +137,9 @@ namespace tree {
             uint8_t nextIntrinsicSlot{0};
         };
 
+        bool lookupLayoutCache(uint64_t nodeId, const LayoutCacheEntry& entry) const;
+        void storeLayoutCache(uint64_t nodeId, LayoutCacheEntry entry);
+
         std::unordered_map<uint64_t, NodeCache> nodeCache;
     };
 }

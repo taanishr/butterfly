@@ -26,6 +26,15 @@ namespace tree {
         }
     }
 
+    bool RenderTree::lookupLayoutCache(uint64_t nodeId, const LayoutCacheEntry& entry) const {
+        auto it = nodeCache.find(nodeId);
+        return it != nodeCache.end() && it->second.layout.has_value() && *it->second.layout == entry;
+    }
+
+    void RenderTree::storeLayoutCache(uint64_t nodeId, LayoutCacheEntry entry) {
+        nodeCache[nodeId].layout = std::move(entry);
+    }
+
     std::optional<IntrinsicResult> RenderTree::lookupIntrinsicCache(
         uint64_t nodeId,
         const Constraints& constraints,
@@ -932,9 +941,8 @@ namespace tree {
         constraints.inheritedProperties.wordBreak = node->inheritedProperties.wordBreak;
         constraints.inheritedProperties.textAlign = node->inheritedProperties.textAlign;
 
-        const bool cacheable = mutate
-            && node->getDisplay() != Display::Inline
-            && node->getDisplay() != Display::None;
+        /* inlines not cached bc of the flow cursor + inline formatting */
+        const bool cacheable = mutate && node->getDisplay() != Display::Inline && node->getDisplay() != Display::None;
 
         std::optional<LayoutCacheEntry> incomingEntry;
         if (cacheable) {
@@ -945,11 +953,9 @@ namespace tree {
                 .intrinsicHeightRequestOverride = intrinsicHeightRequestOverride,
             });
 
-            if (!hasDirty(node->dirtySelf | node->dirtySubtree, DirtyBits::Layout) && node->layout.has_value()) {
-                auto it = nodeCache.find(node->id);
-                if (it != nodeCache.end() && it->second.layout.has_value() && *it->second.layout == *incomingEntry) {
-                    return *node->layout;
-                }
+            if (!hasDirty(node->dirtySelf | node->dirtySubtree, DirtyBits::Layout) && lookupLayoutCache(node->id, *incomingEntry))
+            {
+                return *node->layout;
             }
         } else if (mutate && node->getDisplay() == Display::None) {
             nodeCache.erase(node->id);
@@ -1120,7 +1126,7 @@ namespace tree {
             node->dirtySelf |= DirtyBits::PostLayout | DirtyBits::Finalize;
 
             if (cacheable && incomingEntry.has_value()) {
-                nodeCache[node->id].layout = std::move(*incomingEntry);
+                storeLayoutCache(node->id, std::move(*incomingEntry));
             }
         }
 
